@@ -1,5 +1,7 @@
 import { View, Text, StyleSheet, Switch, ScrollView } from "react-native";
 import { Colors } from "../../constants/theme";
+import { SafeAreaView } from "react-native-safe-area-context";
+
 
 export default function HomeScreen() {
   const isOnline = true;

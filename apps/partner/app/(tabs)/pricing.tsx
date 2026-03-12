@@ -1,5 +1,16 @@
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Modal, TextInput } from "react-native";
-import { useState } from "react";
+import React, { useState } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+  Modal,
+  TextInput,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+} from "react-native";
 import { Colors } from "../../constants/theme";
 
 const categories = [
@@ -30,34 +41,43 @@ export default function PricingScreen() {
   const savePrice = () => {
     if (selected) {
       setPrices({ ...prices, [selected]: Number(tempPrice) });
-      setSelected(null);
+      setSelected(null); // closes modal
+      Keyboard.dismiss();
     }
   };
 
   return (
-    <ScrollView style={styles.container}>
-      <Text style={styles.header}>Your Scrap Rates</Text>
+    <View style={{ flex: 1 }}>
+      {/* MAIN CONTENT */}
+      <ScrollView style={styles.container}>
+        <Text style={styles.header}>Your Scrap Rates</Text>
 
-      {categories.map((item) => (
-        <TouchableOpacity
-          key={item.key}
-          style={styles.card}
-          onPress={() => openEdit(item.key)}
+        {categories.map((item) => (
+          <TouchableOpacity
+            key={item.key}
+            style={styles.card}
+            onPress={() => openEdit(item.key)}
+          >
+            <Text style={styles.icon}>{item.icon}</Text>
+
+            <View style={{ flex: 1 }}>
+              <Text style={styles.label}>{item.label}</Text>
+              <Text style={styles.price}>
+                ₹{prices[item.key as keyof typeof prices]} / kg
+              </Text>
+            </View>
+
+            <Text style={styles.edit}>Edit</Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+
+      {/* ✅ MODAL OUTSIDE SCROLLVIEW — FIXES POSITION BUG */}
+      <Modal visible={!!selected} transparent animationType="fade">
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          style={styles.modalBg}
         >
-          <Text style={styles.icon}>{item.icon}</Text>
-
-          <View style={{ flex: 1 }}>
-            <Text style={styles.label}>{item.label}</Text>
-            <Text style={styles.price}>₹{prices[item.key as keyof typeof prices]} / kg</Text>
-          </View>
-
-          <Text style={styles.edit}>Edit</Text>
-        </TouchableOpacity>
-      ))}
-
-      {/* Edit Modal */}
-      <Modal visible={!!selected} transparent animationType="slide">
-        <View style={styles.modalBg}>
           <View style={styles.modal}>
             <Text style={styles.modalTitle}>Update Price</Text>
 
@@ -66,15 +86,16 @@ export default function PricingScreen() {
               value={tempPrice}
               onChangeText={setTempPrice}
               style={styles.input}
+              placeholder="Enter price"
             />
 
             <TouchableOpacity style={styles.saveBtn} onPress={savePrice}>
               <Text style={styles.saveText}>Save</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
-    </ScrollView>
+    </View>
   );
 }
 
@@ -116,6 +137,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
 
+  /* MODAL */
   modalBg: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.4)",
