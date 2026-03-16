@@ -38,6 +38,18 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+
+    # Third party
+    'rest_framework',
+
+    # KabadiMan apps
+    'accounts',
+    'partners',
+    'orders',
+    'pricing',
+    'wallet',
+    'locations',
+    'notifications',
 ]
 
 JAZZMIN_SETTINGS = {
@@ -82,8 +94,12 @@ WSGI_APPLICATION = 'kabadiman.wsgi.application'
 
 DATABASES = {
     'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': 'kabadiman_db',
+        'USER': 'postgres',
+        'PASSWORD': 'soumya',
+        'HOST': 'localhost',
+        'PORT': '5432',
     }
 }
 
