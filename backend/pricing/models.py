@@ -1,4 +1,4 @@
-# from django.db import models
+from django.db import models
 
 
 # class ScrapCategory(models.Model):
@@ -38,3 +38,12 @@
 
 #     def __str__(self):
 #         return f"{self.category.name} - {self.price_per_kg}"
+
+
+
+class ScrapCategory(models.Model):
+    name = models.CharField(max_length=100)
+
+class ScrapPrice(models.Model):
+    category = models.ForeignKey(ScrapCategory, on_delete=models.CASCADE)
+    price_per_kg = models.FloatField()

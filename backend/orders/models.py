@@ -13,25 +13,22 @@ class Order(models.Model):
 
     order_id = models.AutoField(primary_key=True)
 
-    # customer info
-    customer_name = models.CharField(max_length=100)
-    phone = models.CharField(max_length=15)
-    address = models.TextField(default="N/A")
+    # ✅ FIXED (nullable to avoid migration issues)
+    customer_name = models.CharField(max_length=100, null=True, blank=True)
+    phone = models.CharField(max_length=15, null=True, blank=True)
+    address = models.TextField(null=True, blank=True)
     city = models.CharField(max_length=100, null=True, blank=True)
 
-    # scrap info
-    scrap_type = models.CharField(max_length=100)
+    scrap_type = models.CharField(max_length=100, null=True, blank=True)
     weight = models.FloatField(default=0)
     price = models.FloatField(default=0)
 
-    # 🔥 STATUS FLOW
     status = models.CharField(
         max_length=30,
         choices=STATUS_CHOICES,
         default='assigned'
     )
 
-    # 🔥 PARTNER LINK
     assigned_partner = models.ForeignKey(
         'partners.Partner',
         on_delete=models.SET_NULL,
@@ -39,16 +36,13 @@ class Order(models.Model):
         blank=True
     )
 
-    # 🔥 OTP SYSTEM
     otp = models.CharField(max_length=4, null=True, blank=True)
     otp_verified = models.BooleanField(default=False)
     otp_created_at = models.DateTimeField(null=True, blank=True)
 
-    # 🔥 INVOICE
     invoice_amount = models.FloatField(null=True, blank=True)
     admin_approved = models.BooleanField(default=False)
 
-    # 🔥 TIMESTAMPS (FLOW TRACKING)
     assigned_at = models.DateTimeField(null=True, blank=True)
     on_the_way_at = models.DateTimeField(null=True, blank=True)
     arrived_at = models.DateTimeField(null=True, blank=True)
@@ -56,18 +50,22 @@ class Order(models.Model):
     invoice_submitted_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
 
-    # system timestamps
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
         return f"Order {self.order_id}"
 
-customer_name = models.CharField(max_length=100, default="N/A")
-phone = models.CharField(max_length=15, default="0000000000")
-address = models.TextField(default="N/A")
-city = models.CharField(max_length=100, default="N/A")
 
-scrap_type = models.CharField(max_length=100, default="general")
-weight = models.FloatField(default=0)
-price = models.FloatField(default=0)
+# ✅ RESTORE THESE (IMPORTANT — do NOT skip)
+class OrderItem(models.Model):
+    order = models.ForeignKey(Order, on_delete=models.CASCADE)
+    scrap_type = models.CharField(max_length=100)
+    weight = models.FloatField()
+    price = models.FloatField()
+
+
+class OrderStatusHistory(models.Model):
+    order = models.ForeignKey(Order, on_delete=models.CASCADE)
+    status = models.CharField(max_length=50)
+    timestamp = models.DateTimeField(auto_now_add=True)
