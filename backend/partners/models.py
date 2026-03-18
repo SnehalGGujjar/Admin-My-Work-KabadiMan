@@ -1,12 +1,12 @@
 from django.db import models
 
-class Partner(models.Model):
-    partner_id = models.AutoField(primary_key=True)
 
-    name = models.CharField(max_length=100, null=True, blank=True)
-    phone = models.CharField(max_length=15, null=True, blank=True)
+class Partner(models.Model):
+    name = models.CharField(max_length=100)
+    phone = models.CharField(max_length=15, unique=True)
 
     is_available = models.BooleanField(default=True)
+
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

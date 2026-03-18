@@ -1,5 +1,6 @@
 from django.db import models
 
+
 class Order(models.Model):
 
     STATUS_CHOICES = [
@@ -9,24 +10,24 @@ class Order(models.Model):
         ('collecting', 'Collecting'),
         ('invoice_submitted', 'Invoice Submitted'),
         ('completed', 'Completed'),
+        ('cancelled', 'Cancelled'),
     ]
 
     order_id = models.AutoField(primary_key=True)
 
-    # ✅ FIXED (nullable to avoid migration issues)
-    customer_name = models.CharField(max_length=100, null=True, blank=True)
-    phone = models.CharField(max_length=15, null=True, blank=True)
-    address = models.TextField(null=True, blank=True)
-    city = models.CharField(max_length=100, null=True, blank=True)
+    # 🔥 RELATIONS (FIXED)
+    customer = models.ForeignKey(
+        'accounts.Customer',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True
+    )
 
-    scrap_type = models.CharField(max_length=100, null=True, blank=True)
-    weight = models.FloatField(default=0)
-    price = models.FloatField(default=0)
-
-    status = models.CharField(
-        max_length=30,
-        choices=STATUS_CHOICES,
-        default='assigned'
+    address = models.ForeignKey(
+        'locations.CustomerAddress',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True
     )
 
     assigned_partner = models.ForeignKey(
@@ -36,13 +37,31 @@ class Order(models.Model):
         blank=True
     )
 
+    # 🔥 BASIC INFO (KEEP SAFE)
+    customer_name = models.CharField(max_length=100, null=True, blank=True)
+    phone = models.CharField(max_length=15, null=True, blank=True)
+
+    # 🔥 STATUS
+    status = models.CharField(
+        max_length=30,
+        choices=STATUS_CHOICES,
+        default='assigned'
+    )
+
+    # 🔥 OTP SYSTEM
     otp = models.CharField(max_length=4, null=True, blank=True)
     otp_verified = models.BooleanField(default=False)
     otp_created_at = models.DateTimeField(null=True, blank=True)
 
-    invoice_amount = models.FloatField(null=True, blank=True)
-    admin_approved = models.BooleanField(default=False)
+    # 🔥 INVOICE SYSTEM
+    customer_amount = models.FloatField(null=True, blank=True)
+    partner_amount = models.FloatField(null=True, blank=True)
+    commission = models.FloatField(null=True, blank=True)
 
+    admin_approved = models.BooleanField(default=False)
+    payment_done = models.BooleanField(default=False)
+
+    # 🔥 TIMESTAMPS (TAT TRACKING)
     assigned_at = models.DateTimeField(null=True, blank=True)
     on_the_way_at = models.DateTimeField(null=True, blank=True)
     arrived_at = models.DateTimeField(null=True, blank=True)
@@ -50,22 +69,30 @@ class Order(models.Model):
     invoice_submitted_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
 
+    # system timestamps
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
         return f"Order {self.order_id}"
-
-
-# ✅ RESTORE THESE (IMPORTANT — do NOT skip)
+    
 class OrderItem(models.Model):
     order = models.ForeignKey(Order, on_delete=models.CASCADE)
+
     scrap_type = models.CharField(max_length=100)
     weight = models.FloatField()
-    price = models.FloatField()
+    price_per_kg = models.FloatField()
 
+    total_price = models.FloatField()
 
+    def __str__(self):
+        return f"{self.scrap_type} - {self.weight}kg"
+    
 class OrderStatusHistory(models.Model):
     order = models.ForeignKey(Order, on_delete=models.CASCADE)
+
     status = models.CharField(max_length=50)
     timestamp = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.order.order_id} - {self.status}"
