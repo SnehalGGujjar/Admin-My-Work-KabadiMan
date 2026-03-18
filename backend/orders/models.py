@@ -1,169 +1,73 @@
 from django.db import models
-from accounts.models import Customer
-from partners.models import Partner
-from locations.models import CustomerAddress
-
 
 class Order(models.Model):
 
     STATUS_CHOICES = [
-        ("pending", "Pending"),
-        ("assigned", "Assigned"),
-        ("on_the_way", "Partner On The Way"),
-        ("pickup_completed", "Pickup Completed"),
-        ("payment_completed", "Payment Completed"),
-        ("cancelled", "Cancelled"),
+        ('assigned', 'Assigned'),
+        ('on_the_way', 'On The Way'),
+        ('arrived', 'Arrived'),
+        ('collecting', 'Collecting'),
+        ('invoice_submitted', 'Invoice Submitted'),
+        ('completed', 'Completed'),
     ]
 
-    order_id = models.BigAutoField(primary_key=True)
+    order_id = models.AutoField(primary_key=True)
 
-    customer = models.ForeignKey(
-        Customer,
-        on_delete=models.CASCADE
+    # customer info
+    customer_name = models.CharField(max_length=100)
+    phone = models.CharField(max_length=15)
+    address = models.TextField(default="N/A")
+    city = models.CharField(max_length=100, null=True, blank=True)
+
+    # scrap info
+    scrap_type = models.CharField(max_length=100)
+    weight = models.FloatField(default=0)
+    price = models.FloatField(default=0)
+
+    # 🔥 STATUS FLOW
+    status = models.CharField(
+        max_length=30,
+        choices=STATUS_CHOICES,
+        default='assigned'
     )
 
-    partner = models.ForeignKey(
-        Partner,
+    # 🔥 PARTNER LINK
+    assigned_partner = models.ForeignKey(
+        'partners.Partner',
         on_delete=models.SET_NULL,
         null=True,
         blank=True
     )
 
-    pickup_address = models.ForeignKey(
-        CustomerAddress,
-        on_delete=models.CASCADE
-    )
+    # 🔥 OTP SYSTEM
+    otp = models.CharField(max_length=4, null=True, blank=True)
+    otp_verified = models.BooleanField(default=False)
+    otp_created_at = models.DateTimeField(null=True, blank=True)
 
-    scheduled_time = models.DateTimeField()
+    # 🔥 INVOICE
+    invoice_amount = models.FloatField(null=True, blank=True)
+    admin_approved = models.BooleanField(default=False)
 
-    status = models.CharField(
-        max_length=30,
-        choices=STATUS_CHOICES,
-        default="pending"
-    )
+    # 🔥 TIMESTAMPS (FLOW TRACKING)
+    assigned_at = models.DateTimeField(null=True, blank=True)
+    on_the_way_at = models.DateTimeField(null=True, blank=True)
+    arrived_at = models.DateTimeField(null=True, blank=True)
+    collection_started_at = models.DateTimeField(null=True, blank=True)
+    invoice_submitted_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
 
-    total_amount = models.DecimalField(
-        max_digits=10,
-        decimal_places=2,
-        default=0
-    )
-
+    # system timestamps
     created_at = models.DateTimeField(auto_now_add=True)
-
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
         return f"Order {self.order_id}"
-    
-from pricing.models import ScrapCategory
 
+customer_name = models.CharField(max_length=100, default="N/A")
+phone = models.CharField(max_length=15, default="0000000000")
+address = models.TextField(default="N/A")
+city = models.CharField(max_length=100, default="N/A")
 
-class OrderItem(models.Model):
-
-    item_id = models.BigAutoField(primary_key=True)
-
-    order = models.ForeignKey(
-        Order,
-        on_delete=models.CASCADE
-    )
-
-    scrap_category = models.ForeignKey(
-        ScrapCategory,
-        on_delete=models.CASCADE
-    )
-
-    weight_kg = models.DecimalField(
-        max_digits=10,
-        decimal_places=2
-    )
-
-    price_per_kg = models.DecimalField(
-        max_digits=10,
-        decimal_places=2
-    )
-
-    total_price = models.DecimalField(
-        max_digits=10,
-        decimal_places=2
-    )
-
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    updated_at = models.DateTimeField(auto_now=True)
-
-    def __str__(self):
-        return f"Order {self.order.order_id} - {self.scrap_category.name}"
-    
-
-from pricing.models import ScrapCategory
-
-
-class OrderItem(models.Model):
-
-    item_id = models.BigAutoField(primary_key=True)
-
-    order = models.ForeignKey(
-        Order,
-        on_delete=models.CASCADE
-    )
-
-    scrap_category = models.ForeignKey(
-        ScrapCategory,
-        on_delete=models.CASCADE
-    )
-
-    weight_kg = models.DecimalField(
-        max_digits=10,
-        decimal_places=2
-    )
-
-    price_per_kg = models.DecimalField(
-        max_digits=10,
-        decimal_places=2
-    )
-
-    total_price = models.DecimalField(
-        max_digits=12,
-        decimal_places=2
-    )
-
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    updated_at = models.DateTimeField(auto_now=True)
-
-    def save(self, *args, **kwargs):
-        # automatically calculate total price
-        self.total_price = self.weight_kg * self.price_per_kg
-        super().save(*args, **kwargs)
-
-    def __str__(self):
-        return f"Order {self.order.order_id} - {self.scrap_category.name}"
-
-class OrderStatusHistory(models.Model):
-
-    history_id = models.BigAutoField(primary_key=True)
-
-    order = models.ForeignKey(
-        Order,
-        on_delete=models.CASCADE
-    )
-
-    status = models.CharField(
-        max_length=30
-    )
-
-    changed_at = models.DateTimeField(
-        auto_now_add=True
-    )
-
-    changed_by = models.CharField(
-        max_length=100,
-        blank=True
-    )
-
-    notes = models.TextField(
-        blank=True
-    )
-
-    def __str__(self):
-        return f"{self.order.order_id} - {self.status}"
+scrap_type = models.CharField(max_length=100, default="general")
+weight = models.FloatField(default=0)
+price = models.FloatField(default=0)
