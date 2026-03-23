@@ -40,7 +40,11 @@ class Order(models.Model):
     # 🔥 BASIC INFO (KEEP SAFE)
     customer_name = models.CharField(max_length=100, null=True, blank=True)
     phone = models.CharField(max_length=15, null=True, blank=True)
-
+    scrap_types = models.JSONField(null=True, blank=True)
+    description = models.TextField(null=True, blank=True)
+    image = models.ImageField(upload_to='orders/', null=True, blank=True)
+    pickup_date = models.DateField(null=True, blank=True)
+    time_slot = models.CharField(max_length=50, null=True, blank=True)
     # 🔥 STATUS
     status = models.CharField(
         max_length=30,

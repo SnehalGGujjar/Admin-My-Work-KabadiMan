@@ -40,49 +40,142 @@ export default function CreatePickupScreen() {
             prev.includes(id) ? prev.filter(t => t !== id) : [...prev, id]
         );
     };
+   //old
+    // const pickImage = async () => {
+    //     const result = await ImagePicker.launchImageLibraryAsync({
+    //         mediaTypes: ImagePicker.MediaTypeOptions.Images,
+    //         allowsEditing: true,
+    //         aspect: [4, 3],
+    //         quality: 0.8,
+    //     });
+    //     if (!result.canceled) setImageUri(result.assets[0].uri);
+    // };
 
     const pickImage = async () => {
-        const result = await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ImagePicker.MediaTypeOptions.Images,
-            allowsEditing: true,
-            aspect: [4, 3],
-            quality: 0.8,
+    const result = await ImagePicker.launchImageLibraryAsync({
+        // 🔥 FIX: deprecated → updated
+        mediaTypes: ['images'],  // ✅ CHANGED (was MediaTypeOptions.Images)
+
+        allowsEditing: true,
+        aspect: [4, 3],
+        quality: 0.8,
+    });
+
+    if (!result.canceled) setImageUri(result.assets[0].uri);
+};
+
+   //old code 
+
+    // const handleSubmit = async () => {
+    //     setError('');
+    //     if (selectedTypes.length === 0) { setError('Select at least one scrap type.'); return; }
+    //     if (!description.trim()) { setError('Provide a description of the scrap.'); return; }
+    //     if (!selectedTimeSlot) { setError('Select a preferred time slot.'); return; }
+
+    //     setLoading(true);
+    //     try {
+    //         const typesNames = selectedTypes.map(id => SCRAP_TYPES.find(t => t.id === id)?.name || id);
+    //         const newOrder = await orderService.createOrder({
+    //             scrapTypes: typesNames,
+    //             description,
+    //             imageUri,
+    //             date: selectedDate.toISOString(),
+    //             timeSlot: selectedTimeSlot
+    //         });
+
+    //         await AsyncStorage.setItem('current_pickup', JSON.stringify({
+    //             types: newOrder.scrapTypes,
+    //             date: newOrder.date,
+    //             timeSlot: newOrder.timeSlot,
+    //             orderId: newOrder.id,
+    //             description: newOrder.description,
+    //         }));
+
+    //         router.push('/pickup/confirmation');
+    //     } catch (e) {
+    //         setError('Failed to book pickup. Please try again.');
+    //     } finally {
+    //         setLoading(false);
+    //     }
+    // };
+
+    //new code 
+      const handleSubmit = async () => {
+    setError('');
+
+    if (selectedTypes.length === 0) {
+        setError('Select at least one scrap type.');
+        return;
+    }
+
+    if (!description.trim()) {
+        setError('Provide a description of the scrap.');
+        return;
+    }
+
+    if (!selectedTimeSlot) {
+        setError('Select a preferred time slot.');
+        return;
+    }
+
+    setLoading(true);
+
+    try {
+        // ✅ Convert IDs → Names (NO CHANGE)
+        const typesNames = selectedTypes.map(
+            id => SCRAP_TYPES.find(t => t.id === id)?.name || id
+        );
+
+        // ==========================
+        // 🔥 NEW: GET USER DATA
+        // ==========================
+        const userData = await AsyncStorage.getItem('user'); // 🔥 CHANGE
+        const parsedUser = userData ? JSON.parse(userData) : null;
+
+        // ==========================
+        // 🔥 FIX: CORRECT FIELD NAMES
+        // ==========================
+        const newOrder = await orderService.createOrder({
+
+            // 🔥 ADDED (was missing → caused undefined)
+            customer_name: parsedUser?.name || "Soumya",
+            phone: parsedUser?.phone || "9999999999",
+
+            // 🔥 FIXED (camelCase → snake_case)
+            scrap_types: typesNames,
+
+            // ✅ same
+            description: description,
+
+            // 🔥 FIXED (imageUri → image)
+            image: imageUri,
+
+            // 🔥 FIXED (date → pickup_date + correct format)
+            pickup_date: selectedDate.toISOString().split('T')[0],
+
+            // 🔥 FIXED (timeSlot → time_slot)
+            time_slot: selectedTimeSlot,
         });
-        if (!result.canceled) setImageUri(result.assets[0].uri);
-    };
 
-    const handleSubmit = async () => {
-        setError('');
-        if (selectedTypes.length === 0) { setError('Select at least one scrap type.'); return; }
-        if (!description.trim()) { setError('Provide a description of the scrap.'); return; }
-        if (!selectedTimeSlot) { setError('Select a preferred time slot.'); return; }
+        // ==========================
+        // 🔥 FIX STORAGE KEYS (optional but cleaner)
+        // ==========================
+        await AsyncStorage.setItem('current_pickup', JSON.stringify({
+            types: newOrder.scrap_types,  // 🔥 FIXED
+            date: newOrder.pickup_date,   // 🔥 FIXED
+            timeSlot: newOrder.time_slot, // 🔥 FIXED
+            orderId: newOrder.id,
+            description: newOrder.description,
+        }));
 
-        setLoading(true);
-        try {
-            const typesNames = selectedTypes.map(id => SCRAP_TYPES.find(t => t.id === id)?.name || id);
-            const newOrder = await orderService.createOrder({
-                scrapTypes: typesNames,
-                description,
-                imageUri,
-                date: selectedDate.toISOString(),
-                timeSlot: selectedTimeSlot
-            });
+        router.push('/pickup/confirmation');
 
-            await AsyncStorage.setItem('current_pickup', JSON.stringify({
-                types: newOrder.scrapTypes,
-                date: newOrder.date,
-                timeSlot: newOrder.timeSlot,
-                orderId: newOrder.id,
-                description: newOrder.description,
-            }));
-
-            router.push('/pickup/confirmation');
-        } catch (e) {
-            setError('Failed to book pickup. Please try again.');
-        } finally {
-            setLoading(false);
-        }
-    };
+    } catch (e) {
+        setError('Failed to book pickup. Please try again.');
+    } finally {
+        setLoading(false);
+    }
+};
 
     const next7Days = Array.from({ length: 7 }, (_, i) => {
         const d = new Date();
