@@ -41,3 +41,6 @@ app-example
 # generated native folders
 /ios
 /android
+
+# .env.example
+# EXPO_PUBLIC_API_URL=http://YOUR_IP:8000

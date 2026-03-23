@@ -1,5 +1,6 @@
 from django.db import models
 
+
 class Order(models.Model):
 
     STATUS_CHOICES = [
@@ -9,29 +10,26 @@ class Order(models.Model):
         ('collecting', 'Collecting'),
         ('invoice_submitted', 'Invoice Submitted'),
         ('completed', 'Completed'),
+        ('cancelled', 'Cancelled'),
     ]
 
     order_id = models.AutoField(primary_key=True)
 
-    # customer info
-    customer_name = models.CharField(max_length=100)
-    phone = models.CharField(max_length=15)
-    address = models.TextField(default="N/A")
-    city = models.CharField(max_length=100, null=True, blank=True)
-
-    # scrap info
-    scrap_type = models.CharField(max_length=100)
-    weight = models.FloatField(default=0)
-    price = models.FloatField(default=0)
-
-    # 🔥 STATUS FLOW
-    status = models.CharField(
-        max_length=30,
-        choices=STATUS_CHOICES,
-        default='assigned'
+    # 🔥 RELATIONS (FIXED)
+    customer = models.ForeignKey(
+        'accounts.Customer',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True
     )
 
-    # 🔥 PARTNER LINK
+    address = models.ForeignKey(
+        'locations.CustomerAddress',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True
+    )
+
     assigned_partner = models.ForeignKey(
         'partners.Partner',
         on_delete=models.SET_NULL,
@@ -39,16 +37,35 @@ class Order(models.Model):
         blank=True
     )
 
+    # 🔥 BASIC INFO (KEEP SAFE)
+    customer_name = models.CharField(max_length=100, null=True, blank=True)
+    phone = models.CharField(max_length=15, null=True, blank=True)
+    scrap_types = models.JSONField(null=True, blank=True)
+    description = models.TextField(null=True, blank=True)
+    image = models.ImageField(upload_to='orders/', null=True, blank=True)
+    pickup_date = models.DateField(null=True, blank=True)
+    time_slot = models.CharField(max_length=50, null=True, blank=True)
+    # 🔥 STATUS
+    status = models.CharField(
+        max_length=30,
+        choices=STATUS_CHOICES,
+        default='assigned'
+    )
+
     # 🔥 OTP SYSTEM
     otp = models.CharField(max_length=4, null=True, blank=True)
     otp_verified = models.BooleanField(default=False)
     otp_created_at = models.DateTimeField(null=True, blank=True)
 
-    # 🔥 INVOICE
-    invoice_amount = models.FloatField(null=True, blank=True)
-    admin_approved = models.BooleanField(default=False)
+    # 🔥 INVOICE SYSTEM
+    customer_amount = models.FloatField(null=True, blank=True)
+    partner_amount = models.FloatField(null=True, blank=True)
+    commission = models.FloatField(null=True, blank=True)
 
-    # 🔥 TIMESTAMPS (FLOW TRACKING)
+    admin_approved = models.BooleanField(default=False)
+    payment_done = models.BooleanField(default=False)
+
+    # 🔥 TIMESTAMPS (TAT TRACKING)
     assigned_at = models.DateTimeField(null=True, blank=True)
     on_the_way_at = models.DateTimeField(null=True, blank=True)
     arrived_at = models.DateTimeField(null=True, blank=True)
@@ -62,12 +79,24 @@ class Order(models.Model):
 
     def __str__(self):
         return f"Order {self.order_id}"
+    
+class OrderItem(models.Model):
+    order = models.ForeignKey(Order, on_delete=models.CASCADE)
 
-customer_name = models.CharField(max_length=100, default="N/A")
-phone = models.CharField(max_length=15, default="0000000000")
-address = models.TextField(default="N/A")
-city = models.CharField(max_length=100, default="N/A")
+    scrap_type = models.CharField(max_length=100)
+    weight = models.FloatField()
+    price_per_kg = models.FloatField()
 
-scrap_type = models.CharField(max_length=100, default="general")
-weight = models.FloatField(default=0)
-price = models.FloatField(default=0)
+    total_price = models.FloatField()
+
+    def __str__(self):
+        return f"{self.scrap_type} - {self.weight}kg"
+    
+class OrderStatusHistory(models.Model):
+    order = models.ForeignKey(Order, on_delete=models.CASCADE)
+
+    status = models.CharField(max_length=50)
+    timestamp = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.order.order_id} - {self.status}"

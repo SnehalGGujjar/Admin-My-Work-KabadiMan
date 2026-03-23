@@ -1,9 +1,5 @@
-# # from django.contrib import admin
+from django.contrib import admin
+from .models import PartnerWallet, WalletTransaction
 
-# # # Register your models here.
-
-# from django.contrib import admin
-# from .models import Wallet, WalletTransaction
-
-# admin.site.register(Wallet)
-# admin.site.register(WalletTransaction)
+admin.site.register(PartnerWallet)
+admin.site.register(WalletTransaction)
