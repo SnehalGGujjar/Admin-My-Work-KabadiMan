@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 
 from pathlib import Path
+from datetime import timedelta  
 import os
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -47,9 +48,11 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'corsheaders',
 
     # Third party
     'rest_framework',
+    'rest_framework_simplejwt',
 
     # KabadiMan apps
     'accounts',
@@ -69,6 +72,7 @@ JAZZMIN_SETTINGS = {
 }
 
 MIDDLEWARE = [
+    'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -78,6 +82,19 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': (
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+    ),
+}
+
+SIMPLE_JWT = {
+    'ACCESS_TOKEN_LIFETIME': timedelta(days=7),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=30),
+    'AUTH_HEADER_TYPES': ('Bearer',),
+}
+    
+CORS_ALLOW_ALL_ORIGINS = True
 ROOT_URLCONF = 'kabadiman.urls'
 
 from pathlib import Path
@@ -109,8 +126,8 @@ DATABASES = {
         'ENGINE': 'django.db.backends.postgresql',
         'NAME': 'kabadiman_db',
         'USER': 'postgres',
-        'PASSWORD': 'soumya',
-        'HOST': 'localhost',
+        'PASSWORD': '542107',
+        'HOST': '127.0.0.1',
         'PORT': '5432',
     }
 }

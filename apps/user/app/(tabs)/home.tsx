@@ -24,10 +24,7 @@ export default function HomeScreen() {
     const [orders, setOrders] = useState<Order[]>([]);
     const fadeIn = useRef(new Animated.Value(0)).current;
 
-    const loadOrders = async () => {
-        const loadedOrders = await orderService.getOrders();
-        setOrders(loadedOrders);
-    };
+    const loadOrders = async () => {}; // Removed for home screen
 
     useFocusEffect(
         useCallback(() => {
@@ -105,8 +102,9 @@ export default function HomeScreen() {
 
                     <View style={styles.actionRow}>
                         {[
-                            { icon: 'time-outline' as const, label: 'CURRENT ORDER', colors: theme.gradients.primaryDark, route: '/pickup/current' },
+                            { icon: 'time-outline' as const, label: 'CURRENT ORDERS', colors: theme.gradients.primaryDark, route: '/current-orders' },
                             { icon: 'bar-chart-outline' as const, label: 'PRICING', colors: ['#FF9800', '#FFB74D'] as [string, string], route: '/pricing' },
+                            { icon: 'list-outline' as const, label: 'ALL ORDERS', colors: theme.gradients.hero as any, route: '/all-orders' },
                         ].map((action, index) => (
                             <TouchableOpacity
                                 key={index}
@@ -128,43 +126,7 @@ export default function HomeScreen() {
                     </View>
                 </Animated.View>
 
-                {/* Orders Section */}
-                <View style={styles.section}>
-                    <SectionHeader title="Your Orders" />
-
-                    {orders.length === 0 ? (
-                        <AppCard variant="outlined">
-                            <View style={styles.emptyOrders}>
-                                <View style={styles.emptyIcon}>
-                                    <Ionicons name="cube-outline" size={32} color={theme.colors.textTertiary} />
-                                </View>
-                                <Text style={styles.emptyTitle}>No pickups yet</Text>
-                                <Text style={styles.emptySub}>Schedule your first pickup to get started</Text>
-                                <AppButton
-                                    title="SCHEDULE PICKUP"
-                                    variant="outline"
-                                    size="sm"
-                                    icon="add"
-                                    onPress={() => router.push('/pickup/create' as any)}
-                                    style={{ marginTop: theme.spacing.md }}
-                                />
-                            </View>
-                        </AppCard>
-                    ) : (
-                        orders.map((order) => (
-                            <OrderCard
-                                key={order.id}
-                                order={order}
-                                onViewInvoice={() => router.push(`/orders/${order.id}/invoice` as any)}
-                                onGiveFeedback={() => router.push(`/orders/${order.id}/feedback` as any)}
-                                onMarkCompleted={async () => {
-                                    await orderService.updateOrderStatus(order.id, 'Completed');
-                                    loadOrders();
-                                }}
-                            />
-                        ))
-                    )}
-                </View>
+                {/* Removed Inline Orders Section */}
 
                 {/* Features */}
                 <View style={styles.section}>

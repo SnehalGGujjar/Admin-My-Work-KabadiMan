@@ -13,7 +13,7 @@ interface UserMarkerProps {
 
 export const UserMarker = ({ coordinate }: UserMarkerProps) => {
   return (
-    <Marker coordinate={coordinate} anchor={{ x: 0.5, y: 1 }}>
+    <Marker coordinate={coordinate} anchor={{ x: 0.5, y: 1 }} tracksViewChanges={false}>
       <View style={[styles.markerContainer, { backgroundColor: theme.colors.accent }]}>
         <Ionicons name="person" size={16} color={theme.colors.white} />
         <View style={[styles.triangle, { borderTopColor: theme.colors.accent }]} />

@@ -2,6 +2,7 @@
   "extends": "expo/tsconfig.base.json",
   "compilerOptions": {
     "strict": true,
+    "lib": ["es2022", "dom"],
     "baseUrl": ".",
     "jsx": "react-native",
     "esModuleInterop": true,

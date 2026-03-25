@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import { authStorage } from '../services/authStorage';
 
 export type SupportedCity = 'Belagavi' | 'Kolhapur' | 'Dharwad' | 'Bangalore';
 export type SupportedLanguage = 'en' | 'hi' | 'kn' | 'mr';
@@ -37,7 +38,10 @@ export const useAppStore = create<AppState>()(
             setUser: (user) => set({ user }),
             setSelectedCity: (city) => set({ selectedCity: city }),
             setActivePickup: (pickup) => set({ activePickup: pickup }),
-            logout: () => set({ user: null, selectedCity: null, activePickup: null }),
+            logout: () => {
+                authStorage.clearTokens();
+                set({ user: null, selectedCity: null, activePickup: null });
+            },
             completeOnboarding: () => set({ hasCompletedOnboarding: true }),
         }),
         {

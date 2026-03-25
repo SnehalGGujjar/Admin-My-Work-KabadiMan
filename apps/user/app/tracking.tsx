@@ -1,74 +1,158 @@
 import { Ionicons } from '@expo/vector-icons';
-import * as Location from 'expo-location';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import {
+    ActivityIndicator,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
+} from 'react-native';
 import MapView from 'react-native-maps';
 import { MapViewComponent } from '../components/map/MapViewComponent';
 import { LocationData, locationService } from '../services/locationService';
+import { orderService } from '../services/orderService';
 import { theme } from '../utils/theme';
 
 export default function TrackingScreen() {
+    const { orderId } = useLocalSearchParams<{ orderId: string }>();
     const router = useRouter();
     const mapRef = useRef<MapView>(null);
+    const hasFittedMap = useRef(false);
     const [userLocation, setUserLocation] = useState<LocationData | null>(null);
     const [partnerLocation, setPartnerLocation] = useState<LocationData | null>(null);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
+    const [isLoading, setIsLoading] = useState(true);
+    const [orderStatus, setOrderStatus] = useState<string | null>(null);
 
-    // Initial location setup
+    // Fetch user location from backend and set partner destination
     useEffect(() => {
         (async () => {
-            let { status } = await Location.requestForegroundPermissionsAsync();
-            if (status !== 'granted') {
-                setErrorMsg('Permission to access location was denied');
-                return;
-            }
-
             try {
-                let location = await Location.getCurrentPositionAsync({
-                    accuracy: Location.Accuracy.Balanced,
-                });
-                setUserLocation({
-                    latitude: location.coords.latitude,
-                    longitude: location.coords.longitude,
-                });
+                let currentOrder: any = null;
+                
+                if (orderId) {
+                    currentOrder = await orderService.getOrderById(orderId);
+                } else {
+                    // Fetch orders from API
+                    const orders = await orderService.getOrders();
+                    
+                    // Keep the same behavior if it's an array, pick the first one (most recent active order)
+                    currentOrder = Array.isArray(orders) ? orders[0] : orders;
+                }
+
+                if (!currentOrder) {
+                    setErrorMsg('No active order found.');
+                    setIsLoading(false);
+                    return;
+                }
+
+                const status = String(currentOrder.status).toLowerCase();
+                setOrderStatus(status);
+
+                if (status !== 'assigned' && status !== 'on_the_way') {
+                    // Stop loading map coords if not assigned, just show waiting UI
+                    setIsLoading(false);
+                    return;
+                }
+
+                if (!currentOrder.latitude || !currentOrder.longitude) {
+                    console.log("ORDER COORDS:", currentOrder.latitude, currentOrder.longitude);
+                    setErrorMsg('Tracking unavailable: Coordinates missing from order.');
+                    setIsLoading(false);
+                    return;
+                }
+
+                console.log("ORDER COORDS:", currentOrder.latitude, currentOrder.longitude);
+
+                const lat = Number(currentOrder.latitude);
+                const lng = Number(currentOrder.longitude);
+
+                if (isNaN(lat) || isNaN(lng)) {
+                    setErrorMsg('Tracking unavailable: Invalid coordinates in order.');
+                    setIsLoading(false);
+                    return;
+                }
+
+                const userCoords: LocationData = {
+                    latitude: lat,
+                    longitude: lng,
+                };
+                setUserLocation(userCoords);
+
+                // Tell locationService where the partner should head
+                locationService.setDestination(userCoords);
             } catch (error) {
-                setErrorMsg('Could not fetch location');
+                console.error("Error fetching order location:", error);
+                setErrorMsg('Could not fetch tracking data');
+            } finally {
+                setIsLoading(false);
             }
         })();
     }, []);
 
-    // Partner location subscription
+    // Subscribe to partner location updates
     useEffect(() => {
-        const unsubscribe = locationService.subscribeToPartnerLocation((location) => {
-            setPartnerLocation(location);
-        });
+        const unsubscribe = locationService.subscribeToPartnerLocation(
+            (location) => {
+                setPartnerLocation(location);
+            }
+        );
 
         return () => unsubscribe();
     }, []);
 
-    // Center map when locations update
+    // Fit map ONCE when both locations are first available
     useEffect(() => {
-        if (mapRef.current && userLocation && partnerLocation) {
-             mapRef.current.fitToCoordinates([userLocation, partnerLocation], {
-                 edgePadding: { top: 100, right: 50, bottom: 200, left: 50 },
-                 animated: true,
-             });
+        if (
+            mapRef.current &&
+            userLocation &&
+            partnerLocation &&
+            !hasFittedMap.current
+        ) {
+            hasFittedMap.current = true;
+            mapRef.current.fitToCoordinates(
+                [userLocation, partnerLocation],
+                {
+                    edgePadding: { top: 120, right: 60, bottom: 220, left: 60 },
+                    animated: true,
+                }
+            );
         }
     }, [userLocation, partnerLocation]);
 
     return (
         <View style={styles.container}>
-            {/* Map */}
-            <MapViewComponent 
-                userLocation={userLocation} 
-                partnerLocation={partnerLocation} 
-                mapRef={mapRef} 
-            />
+            {/* Loading state */}
+            {isLoading && (
+                <View style={styles.loadingOverlay}>
+                    <ActivityIndicator size="large" color={theme.colors.primary} />
+                    <Text style={styles.loadingText}>Fetching location…</Text>
+                </View>
+            )}
+
+            {/* Map or Waiting State */}
+            {!isLoading && (
+                orderStatus === 'assigned' || orderStatus === 'on_the_way' ? (
+                    userLocation && partnerLocation ? (
+                        <MapViewComponent
+                            userLocation={userLocation}
+                            partnerLocation={partnerLocation}
+                            mapRef={mapRef}
+                        />
+                    ) : null
+                ) : (
+                    <View style={styles.waitingContainer}>
+                        <Ionicons name="time-outline" size={64} color={theme.colors.primary} />
+                        <Text style={styles.waitingTitle}>Waiting for partner assignment...</Text>
+                        <Text style={styles.waitingSub}>We'll notify you once a partner is assigned</Text>
+                    </View>
+                )
+            )}
 
             {/* Top Bar / Header */}
             <View style={styles.header}>
-                <TouchableOpacity 
+                <TouchableOpacity
                     style={styles.backButton}
                     onPress={() => router.back()}
                 >
@@ -77,34 +161,46 @@ export default function TrackingScreen() {
                 <View style={styles.headerTitleContainer}>
                     <Text style={styles.headerTitle}>Live Tracking</Text>
                 </View>
-                <View style={{ width: 40 }} /> {/* Spacer for balance */}
+                <View style={{ width: 40 }} />
             </View>
 
             {/* Bottom Status Card */}
             <View style={styles.statusCard}>
-                 {errorMsg ? (
-                     <View style={styles.errorContainer}>
+                {errorMsg && (
+                    <View style={styles.errorContainer}>
                         <Ionicons name="warning" size={24} color={theme.colors.error} />
                         <Text style={styles.errorText}>{errorMsg}</Text>
-                     </View>
-                 ) : (
+                    </View>
+                )}
+                
+                {!errorMsg && (orderStatus === 'assigned' || orderStatus === 'on_the_way') && (
                     <>
                         <View style={styles.partnerInfo}>
                             <View style={styles.avatarPlaceholder}>
-                                <Ionicons name="person" size={24} color={theme.colors.white} />
+                                <Ionicons
+                                    name="person"
+                                    size={24}
+                                    color={theme.colors.white}
+                                />
                             </View>
                             <View style={styles.partnerDetails}>
-                                <Text style={styles.partnerName}>Partner is on the way</Text>
+                                <Text style={styles.partnerName}>
+                                    Partner is on the way
+                                </Text>
                                 <Text style={styles.partnerSub}>Arriving shortly</Text>
                             </View>
                         </View>
                         <View style={styles.contactActions}>
                             <TouchableOpacity style={styles.actionBtn}>
-                                <Ionicons name="call" size={20} color={theme.colors.white} />
+                                <Ionicons
+                                    name="call"
+                                    size={20}
+                                    color={theme.colors.white}
+                                />
                             </TouchableOpacity>
                         </View>
                     </>
-                 )}
+                )}
             </View>
         </View>
     );
@@ -115,6 +211,18 @@ const styles = StyleSheet.create({
         flex: 1,
         backgroundColor: theme.colors.background,
     },
+    loadingOverlay: {
+        ...StyleSheet.absoluteFillObject,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: theme.colors.background,
+        zIndex: 10,
+    },
+    loadingText: {
+        marginTop: theme.spacing.md,
+        fontSize: theme.typography.sizes.md,
+        color: theme.colors.textSecondary,
+    },
     header: {
         position: 'absolute',
         top: 0,
@@ -124,7 +232,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'space-between',
         paddingHorizontal: theme.spacing.md,
-        paddingTop: 60, // approximate status bar + padding
+        paddingTop: 60,
         paddingBottom: theme.spacing.md,
     },
     backButton: {
@@ -220,5 +328,25 @@ const styles = StyleSheet.create({
         color: theme.colors.error,
         fontSize: theme.typography.sizes.sm,
         flex: 1,
+    },
+    waitingContainer: {
+        ...StyleSheet.absoluteFillObject,
+        backgroundColor: theme.colors.background,
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: theme.spacing.xl,
+    },
+    waitingTitle: {
+        fontSize: theme.typography.sizes.lg,
+        fontWeight: '700',
+        color: theme.colors.text,
+        marginTop: theme.spacing.md,
+        textAlign: 'center',
+    },
+    waitingSub: {
+        fontSize: theme.typography.sizes.sm,
+        color: theme.colors.textSecondary,
+        marginTop: theme.spacing.sm,
+        textAlign: 'center',
     },
 });

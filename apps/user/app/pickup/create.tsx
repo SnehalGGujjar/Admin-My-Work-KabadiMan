@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -35,6 +36,13 @@ export default function CreatePickupScreen() {
     const [error, setError] = useState<string>('');
     const [loading, setLoading] = useState(false);
 
+    // Address State
+    const [coordinates, setCoordinates] = useState<{ latitude: number, longitude: number } | null>(null);
+    const [flatNo, setFlatNo] = useState('');
+    const [street, setStreet] = useState('');
+    const [landmark, setLandmark] = useState('');
+    const [locationLoading, setLocationLoading] = useState(false);
+
     const toggleType = (id: string) => {
         setSelectedTypes(prev =>
             prev.includes(id) ? prev.filter(t => t !== id) : [...prev, id]
@@ -63,6 +71,37 @@ export default function CreatePickupScreen() {
 
     if (!result.canceled) setImageUri(result.assets[0].uri);
 };
+
+    const getLocation = async () => {
+        setLocationLoading(true);
+        setError('');
+        try {
+            const { status } = await Location.requestForegroundPermissionsAsync();
+            if (status !== 'granted') {
+                setError('Location permission is required to capture your address.');
+                return;
+            }
+
+            const loc = await Location.getCurrentPositionAsync({});
+            const lat = loc.coords.latitude;
+            const lng = loc.coords.longitude;
+            setCoordinates({ latitude: lat, longitude: lng });
+
+            // Reverse geocode
+            const geocode = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
+            if (geocode.length > 0) {
+                const place = geocode[0];
+                const area = [place.name, place.street, place.district, place.city].filter(Boolean).join(', ');
+                if (area && !street) {
+                    setStreet(area);
+                }
+            }
+        } catch (e) {
+            setError('Failed to fetch location. Please enter details manually.');
+        } finally {
+            setLocationLoading(false);
+        }
+    };
 
    //old code 
 
@@ -105,6 +144,16 @@ export default function CreatePickupScreen() {
 
     if (selectedTypes.length === 0) {
         setError('Select at least one scrap type.');
+        return;
+    }
+
+    if (!flatNo.trim() || !street.trim()) {
+        setError('Provide complete pickup address (Flat & Street).');
+        return;
+    }
+
+    if (!coordinates) {
+        setError('Please capture your location using the GPS button.');
         return;
     }
 
@@ -155,6 +204,13 @@ export default function CreatePickupScreen() {
 
             // 🔥 FIXED (timeSlot → time_slot)
             time_slot: selectedTimeSlot,
+
+            // 🔥 NEW FIELDS
+            latitude: coordinates.latitude,
+            longitude: coordinates.longitude,
+            flat_no: flatNo,
+            street: street,
+            landmark: landmark
         });
 
         // ==========================
@@ -185,6 +241,7 @@ export default function CreatePickupScreen() {
 
     const stepsCompleted = [
         selectedTypes.length > 0,
+        flatNo.trim().length > 0 && street.trim().length > 0 && coordinates !== null,
         description.trim().length > 0,
         true,
         true,
@@ -197,10 +254,10 @@ export default function CreatePickupScreen() {
             <ScreenContainer contentContainerStyle={styles.container}>
                 {/* Progress */}
                 <View style={styles.progressRow}>
-                    {[1, 2, 3, 4, 5].map((step) => (
+                    {[1, 2, 3, 4, 5, 6].map((step) => (
                         <View key={step} style={styles.progressItem}>
                             <View style={[styles.progressDot, step <= stepsCompleted && styles.progressDotActive]} />
-                            {step < 5 && <View style={[styles.progressLine, step < stepsCompleted && styles.progressLineActive]} />}
+                            {step < 6 && <View style={[styles.progressLine, step < stepsCompleted && styles.progressLineActive]} />}
                         </View>
                     ))}
                 </View>
@@ -245,10 +302,55 @@ export default function CreatePickupScreen() {
                     </View>
                 </View>
 
-                {/* Step 2 */}
+                {/* Step 2: Pickup Address */}
                 <View style={styles.section}>
                     <View style={styles.stepHeader}>
                         <View style={styles.stepBadge}><Text style={styles.stepNum}>2</Text></View>
+                        <Text style={styles.sectionTitle}>Pickup Address</Text>
+                    </View>
+                    
+                    <AppButton
+                        title={coordinates ? "Location Captured ✓" : "Use Current Location"}
+                        onPress={getLocation}
+                        loading={locationLoading}
+                        variant={coordinates ? "primary" : "outline"}
+                        icon={coordinates ? "checkmark-circle" : "navigate"}
+                        style={{ marginBottom: theme.spacing.md }}
+                    />
+
+                    {coordinates && (
+                        <Text style={{ color: theme.colors.success, fontSize: 12, marginBottom: theme.spacing.md, textAlign: 'center' }}>
+                            Lat: {coordinates.latitude.toFixed(4)}, Lng: {coordinates.longitude.toFixed(4)}
+                        </Text>
+                    )}
+
+                    <TextInput
+                        style={styles.input}
+                        placeholder="Flat / House No. / Building *"
+                        placeholderTextColor={theme.colors.textTertiary}
+                        value={flatNo}
+                        onChangeText={setFlatNo}
+                    />
+                    <TextInput
+                        style={styles.input}
+                        placeholder="Street / Colony / Area *"
+                        placeholderTextColor={theme.colors.textTertiary}
+                        value={street}
+                        onChangeText={setStreet}
+                    />
+                    <TextInput
+                        style={[styles.input, { marginBottom: 0 }]}
+                        placeholder="Landmark (Optional)"
+                        placeholderTextColor={theme.colors.textTertiary}
+                        value={landmark}
+                        onChangeText={setLandmark}
+                    />
+                </View>
+
+                {/* Step 3 */}
+                <View style={styles.section}>
+                    <View style={styles.stepHeader}>
+                        <View style={styles.stepBadge}><Text style={styles.stepNum}>3</Text></View>
                         <Text style={styles.sectionTitle}>Weight & details</Text>
                     </View>
                     <TextInput
@@ -262,10 +364,10 @@ export default function CreatePickupScreen() {
                     />
                 </View>
 
-                {/* Step 3 */}
+                {/* Step 4 */}
                 <View style={styles.section}>
                     <View style={styles.stepHeader}>
-                        <View style={styles.stepBadge}><Text style={styles.stepNum}>3</Text></View>
+                        <View style={styles.stepBadge}><Text style={styles.stepNum}>4</Text></View>
                         <Text style={styles.sectionTitle}>Photo (Optional)</Text>
                     </View>
                     <TouchableOpacity style={styles.imagePicker} onPress={pickImage} activeOpacity={0.8}>
@@ -282,10 +384,10 @@ export default function CreatePickupScreen() {
                     </TouchableOpacity>
                 </View>
 
-                {/* Step 4 */}
+                {/* Step 5 */}
                 <View style={styles.section}>
                     <View style={styles.stepHeader}>
-                        <View style={styles.stepBadge}><Text style={styles.stepNum}>4</Text></View>
+                        <View style={styles.stepBadge}><Text style={styles.stepNum}>5</Text></View>
                         <Text style={styles.sectionTitle}>Pick-up date</Text>
                     </View>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -315,10 +417,10 @@ export default function CreatePickupScreen() {
                     </ScrollView>
                 </View>
 
-                {/* Step 5 */}
+                {/* Step 6 */}
                 <View style={styles.section}>
                     <View style={styles.stepHeader}>
-                        <View style={styles.stepBadge}><Text style={styles.stepNum}>5</Text></View>
+                        <View style={styles.stepBadge}><Text style={styles.stepNum}>6</Text></View>
                         <Text style={styles.sectionTitle}>Preferred time</Text>
                     </View>
                     <View style={styles.timeGrid}>
@@ -480,6 +582,16 @@ const styles = StyleSheet.create({
         color: theme.colors.text,
         textAlignVertical: 'top',
         minHeight: 100,
+    },
+    input: {
+        backgroundColor: theme.colors.surface,
+        borderWidth: 1.5,
+        borderColor: theme.colors.border,
+        borderRadius: theme.borderRadius.md,
+        padding: theme.layout.cardPadding,
+        fontSize: theme.typography.sizes.md,
+        color: theme.colors.text,
+        marginBottom: theme.spacing.sm,
     },
     imagePicker: {
         borderWidth: 1.5,

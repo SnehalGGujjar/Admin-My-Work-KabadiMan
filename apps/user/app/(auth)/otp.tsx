@@ -7,8 +7,10 @@ import { AppHeader } from '../../components/AppHeader';
 import { ScreenContainer } from '../../components/ScreenContainer';
 import { useAppStore } from '../../store';
 import { theme } from '../../utils/theme';
+import { authStorage } from '../../services/authStorage';
 
 const OTP_LENGTH = 4;
+const BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.29.120:8000';
 
 export default function OTPScreen() {
     const router = useRouter();
@@ -41,18 +43,31 @@ export default function OTPScreen() {
         }
     };
 
-    const handleVerify = () => {
+    const handleVerify = async () => {
         const code = otp.join('');
         if (code.length < OTP_LENGTH) {
             setError('Please enter the full OTP');
             return;
         }
-        if (code === '1234') {
-            setUser({ ...user, phoneNumber: user?.phoneNumber || '', name: user?.name || 'User', completionPercentage: 40 });
-            // @ts-ignore
-            router.push('/(auth)/city-select');
-        } else {
-            setError('Invalid OTP. Try 1234');
+
+        try {
+            const res = await fetch(`${BASE_URL}/api/auth/verify-otp/`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ phone: user?.phoneNumber, otp: code, role: 'customer' })
+            });
+            const data = await res.json();
+
+            if (res.ok && data.access_token) {
+                await authStorage.setTokens(data.access_token, data.refresh_token);
+                setUser({ ...user, phoneNumber: user?.phoneNumber || '', name: user?.name || 'User', completionPercentage: 40 });
+                // @ts-ignore
+                router.push('/(auth)/city-select');
+            } else {
+                setError(data.error || 'Invalid OTP. Try 1234');
+            }
+        } catch (err) {
+            setError('Network error verifying OTP');
         }
     };
 

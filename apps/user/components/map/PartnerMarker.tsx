@@ -13,7 +13,7 @@ interface PartnerMarkerProps {
 
 export const PartnerMarker = ({ coordinate }: PartnerMarkerProps) => {
   return (
-    <Marker coordinate={coordinate} anchor={{ x: 0.5, y: 1 }}>
+    <Marker coordinate={coordinate} anchor={{ x: 0.5, y: 1 }} tracksViewChanges={false}>
       <View style={[styles.markerContainer, { backgroundColor: theme.colors.primary }]}>
         <Ionicons name="bicycle" size={20} color={theme.colors.white} />
         <View style={styles.triangle} />

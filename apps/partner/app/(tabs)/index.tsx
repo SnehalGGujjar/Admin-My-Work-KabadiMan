@@ -256,6 +256,11 @@ export default function HomeScreen() {
     loadMyOrders();
   };
 
+  const sortedAvailable = [...orders].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  const activeMyOrders = [...myOrders]
+      .filter(order => ["assigned", "on_the_way", "arrived", "collecting"].includes(order.status))
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+
   return (
     <ScrollView style={styles.container}>
       {/* Welcome */}
@@ -284,16 +289,20 @@ export default function HomeScreen() {
         Available Orders
       </Text>
 
-      {orders.length === 0 ? (
+      {sortedAvailable.length === 0 ? (
         <Text>No orders available</Text>
       ) : (
-        orders.map((order) => (
+        sortedAvailable.map((order, index) => (
           <View key={order.order_id} style={styles.orderCard}>
-            <Text style={styles.orderId}>Order #{order.order_id}</Text>
+            <Text style={styles.orderId}>
+              Order #{String(order.order_id).slice(-4)}
+              {index === 0 && <Text style={styles.badgeNew}> NEW</Text>}
+            </Text>
+            <Text>⏳ {new Date(order.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</Text>
             <Text>👤 {order.customer_name}</Text>
-            <Text>♻️ {order.scrap_types?.join(", ")}</Text>
+            <Text>♻️ {order.scrap_types?.join(", ") || "Mixed Scrap"}</Text>
             <Text>📅 {order.pickup_date}</Text>
-            <Text>⏰ {order.time_slot}</Text>
+            <Text>⏰ {order.time_slot || "Not scheduled"}</Text>
 
             <Button
               title="Accept Order"
@@ -308,17 +317,21 @@ export default function HomeScreen() {
         My Orders
       </Text>
 
-      {myOrders.length === 0 ? (
+      {activeMyOrders.length === 0 ? (
         <Text>No assigned orders</Text>
       ) : (
-        myOrders.map((order) => (
+        activeMyOrders.map((order, index) => (
           <View key={order.order_id} style={styles.orderCard}>
-            <Text style={styles.orderId}>Order #{order.order_id}</Text>
+            <Text style={styles.orderId}>
+              Order #{String(order.order_id).slice(-4)}
+              {index === 0 && <Text style={styles.badgeNew}> NEW</Text>}
+            </Text>
+            <Text>⏳ {new Date(order.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</Text>
             <Text>👤 {order.customer_name}</Text>
-            <Text>♻️ {order.scrap_types?.join(", ")}</Text>
+            <Text>♻️ {order.scrap_types?.join(", ") || "Mixed Scrap"}</Text>
             <Text>📅 {order.pickup_date}</Text>
-            <Text>⏰ {order.time_slot}</Text>
-            <Text>✅ Status: {order.status}</Text>
+            <Text>⏰ {order.time_slot || "Not scheduled"}</Text>
+            <Text style={styles.badgeStatus}>Status: {order.status}</Text>
           </View>
         ))
       )}
@@ -403,6 +416,26 @@ const styles = StyleSheet.create({
   orderId: {
     fontWeight: "bold",
     fontSize: 16,
+    marginBottom: 6,
+  },
+  badgeNew: {
+    color: "#fff",
+    backgroundColor: "green",
+    fontSize: 12,
+    paddingHorizontal: 6,
+    borderRadius: 4,
+    overflow: "hidden",
+  },
+  badgeStatus: {
+    color: "#fff",
+    backgroundColor: Colors.light.primary || "#FF6B00",
+    alignSelf: "flex-start",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    marginTop: 8,
+    fontWeight: 'bold',
+    overflow: "hidden",
   },
   statsContainer: {
     flexDirection: "row",

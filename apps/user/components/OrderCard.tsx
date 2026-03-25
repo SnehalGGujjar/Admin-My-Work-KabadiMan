@@ -9,18 +9,21 @@ import { Chip } from './ui/Chip';
 
 interface OrderCardProps {
     order: Order;
+    isLatest?: boolean;
+    onPress?: () => void;
     onViewInvoice?: () => void;
     onGiveFeedback?: () => void;
     onMarkCompleted?: () => void;
 }
 
-export const OrderCard = ({ order, onViewInvoice, onGiveFeedback, onMarkCompleted }: OrderCardProps) => {
+export const OrderCard = ({ order, isLatest, onPress, onViewInvoice, onGiveFeedback, onMarkCompleted }: OrderCardProps) => {
     const scale = useRef(new Animated.Value(1)).current;
     const router = useRouter();
 
-    const formattedDate = new Date(order.date).toLocaleDateString('en-US', {
+    const dateInput = order.date || order.pickup_date || order.created_at;
+    const formattedDate = dateInput ? new Date(dateInput).toLocaleDateString('en-US', {
         weekday: 'short', month: 'short', day: 'numeric'
-    });
+    }) : 'TBD';
 
     const getStatusConfig = (status: Order['status']) => {
         switch (status) {
@@ -46,7 +49,7 @@ export const OrderCard = ({ order, onViewInvoice, onGiveFeedback, onMarkComplete
                 activeOpacity={0.95}
                 onPressIn={handlePressIn}
                 onPressOut={handlePressOut}
-                onPress={() => onViewInvoice?.()}
+                onPress={() => onPress?.()}
             >
                 {/* Status strip */}
                 <View style={[styles.statusStrip, { backgroundColor: statusConfig.color }]} />
@@ -54,14 +57,20 @@ export const OrderCard = ({ order, onViewInvoice, onGiveFeedback, onMarkComplete
                 {/* Header row */}
                 <View style={styles.header}>
                     <View style={styles.headerLeft}>
-                        <Text style={styles.orderId}>{order.id}</Text>
+                        <View style={{flexDirection: 'row', alignItems: 'center', marginBottom: 4}}>
+                            <Text style={styles.orderId}>Order #{String(order.order_id || order.id).slice(-4)}</Text>
+                            {isLatest && <View style={styles.latestBadge}><Text style={styles.latestText}>Latest</Text></View>}
+                        </View>
                         <View style={styles.dateRow}>
                             <Ionicons name="calendar-outline" size={13} color={theme.colors.textSecondary} />
-                            <Text style={styles.dateText}>{formattedDate}</Text>
+                            <Text style={styles.dateText}>{dateInput ? formattedDate : 'TBD'}</Text>
                             <View style={styles.dot} />
                             <Ionicons name="time-outline" size={13} color={theme.colors.textSecondary} />
-                            <Text style={styles.dateText}>{order.timeSlot}</Text>
+                            <Text style={styles.dateText}>{order.time_slot || order.timeSlot || 'Not Scheduled'}</Text>
                         </View>
+                        <Text style={[styles.dateText, {marginTop: 4}]}>
+                            Created: {order.created_at ? new Date(order.created_at).toLocaleString([], {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'}) : 'Unknown'}
+                        </Text>
                     </View>
                     <View style={[styles.statusBadge, { backgroundColor: statusConfig.bg }]}>
                         <Ionicons name={statusConfig.icon} size={12} color={statusConfig.color} />
@@ -73,10 +82,10 @@ export const OrderCard = ({ order, onViewInvoice, onGiveFeedback, onMarkComplete
 
                 {/* Chips */}
                 <View style={styles.chipRow}>
-                    {order.scrapTypes.slice(0, 4).map((type, index) => (
+                    {(order.scrapTypes || order.scrap_types || []).slice(0, 4).map((type: any, index: number) => (
                         <Chip
                             key={`${type}-${index}`}
-                            label={type.charAt(0).toUpperCase() + type.slice(1)}
+                            label={String(type).charAt(0).toUpperCase() + String(type).slice(1)}
                             color={theme.colors.primary}
                             selected
                         />
@@ -96,7 +105,7 @@ export const OrderCard = ({ order, onViewInvoice, onGiveFeedback, onMarkComplete
                     {order.status === 'Booked' && (
                         <AppButton
                             title="Track Partner"
-                            onPress={() => router.push('/tracking' as any)}
+                            onPress={() => router.push({ pathname: '/tracking' as any, params: { orderId: String(order.order_id || order.id) } })}
                             size="sm"
                             icon="location-outline"
                             style={styles.actionBtn}
@@ -165,7 +174,19 @@ const styles = StyleSheet.create({
         fontSize: theme.typography.sizes.md,
         fontWeight: '700',
         color: theme.colors.text,
-        marginBottom: 4,
+    },
+    latestBadge: {
+        backgroundColor: theme.colors.primary,
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        borderRadius: 4,
+        marginLeft: 8,
+    },
+    latestText: {
+        color: theme.colors.white,
+        fontSize: 10,
+        fontWeight: 'bold',
+        textTransform: 'uppercase',
     },
     dateRow: {
         flexDirection: 'row',

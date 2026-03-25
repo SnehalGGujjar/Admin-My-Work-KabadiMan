@@ -1,17 +1,28 @@
 import { View, Text, TextInput, TouchableOpacity, StyleSheet } from "react-native";
 import { useState } from "react";
-import { useRouter } from "expo-router";
-import { Colors } from "../constants/theme";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { Theme } from "../constants/theme";
 import { verifyOtp } from "../services/authService";
 
 export default function VerifyOtp() {
   const router = useRouter();
+  const { phone } = useLocalSearchParams();
   const [otp, setOtp] = useState("");
 
   const handleVerify = async () => {
-    const res = await verifyOtp(otp);
+    if (!phone) {
+      alert("Phone number is missing");
+      return;
+    }
+    const cleanOtp = String(otp || "").trim();
+    if (cleanOtp.length !== 4) {
+      alert("OTP must be 4 digits");
+      return;
+    }
+
+    const res = await verifyOtp(phone as string, cleanOtp);
     if (!res.success) {
-      alert(res.error);
+      alert(res.error || "Verification failed");
       return;
     }
     router.replace("/onboarding");
@@ -24,8 +35,8 @@ export default function VerifyOtp() {
       <TextInput
         style={styles.input}
         keyboardType="numeric"
-        maxLength={6}
-        placeholder="Enter 6-digit OTP"
+        maxLength={4}
+        placeholder="Enter 4-digit OTP"
         value={otp}
         onChangeText={setOtp}
       />
@@ -34,7 +45,7 @@ export default function VerifyOtp() {
         <Text style={styles.buttonText}>Verify & Continue</Text>
       </TouchableOpacity>
 
-      <Text style={styles.demo}>Demo OTP: 123456</Text>
+      <Text style={styles.demo}>Demo OTP: 1234</Text>
     </View>
   );
 }
@@ -51,12 +62,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   button: {
-    backgroundColor: Colors.primary,
+    backgroundColor: Theme.primary,
     padding: 15,
     borderRadius: 12,
     marginTop: 20,
   },
   buttonText: { color: "white" },
-  demo: { marginTop: 10, color: Colors.gray },
+  demo: { marginTop: 10, color: Theme.gray },
 });
 

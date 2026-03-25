@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import MapView, { Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
+import MapView, { Polyline } from 'react-native-maps';
 import { PartnerMarker } from './PartnerMarker';
 import { UserMarker } from './UserMarker';
 
@@ -16,34 +16,30 @@ interface MapViewComponentProps {
 }
 
 export const MapViewComponent = ({ userLocation, partnerLocation, mapRef }: MapViewComponentProps) => {
-  const initialRegion = userLocation
-    ? {
-        ...userLocation,
-        latitudeDelta: 0.05,
-        longitudeDelta: 0.05,
-      }
-    : {
-        latitude: 15.8497,   // Default approx location (Belagavi)
-        longitude: 74.4977,
-        latitudeDelta: 0.0922,
-        longitudeDelta: 0.0421,
-      };
+  const lat = userLocation?.latitude || 15.3647;
+  const lng = userLocation?.longitude || 75.1240;
+
+  const initialRegion = {
+    latitude: lat,
+    longitude: lng,
+    latitudeDelta: 0.01,
+    longitudeDelta: 0.01,
+  };
 
   return (
-    <View style={styles.container}>
+    <View style={{ flex: 1 }}>
       <MapView
         ref={mapRef}
-        style={styles.map}
-        provider={PROVIDER_GOOGLE}
+        style={{ flex: 1 }}
         initialRegion={initialRegion}
         showsUserLocation={false} 
         showsMyLocationButton={false}
       >
-        {userLocation && <UserMarker coordinate={userLocation} />}
+        <UserMarker coordinate={{ latitude: lat, longitude: lng }} />
         {partnerLocation && <PartnerMarker coordinate={partnerLocation} />}
-        {userLocation && partnerLocation && (
+        {partnerLocation && (
           <Polyline
-            coordinates={[userLocation, partnerLocation]}
+            coordinates={[{ latitude: lat, longitude: lng }, partnerLocation]}
             strokeColor="#25671E" // Brand primary color
             strokeWidth={3}
             lineDashPattern={[10, 10]}

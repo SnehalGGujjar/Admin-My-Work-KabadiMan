@@ -1,11 +1,10 @@
-// const BASE_URL = "http://192.168.29.174:8000";
-const BASE_URL = process.env.EXPO_PUBLIC_API_URL!;
+import { apiClient } from './apiClient';
+
 export const partnerService = {
 
   async getOrders() {
     try {
-      const response = await fetch(`${BASE_URL}/api/orders/`);
-      const data = await response.json();
+      const data = await apiClient('/api/orders/');
       console.log("RAW RESPONSE:", data); 
       return data;
     } catch (error) {
@@ -16,17 +15,9 @@ export const partnerService = {
    
   async acceptOrder(orderId: number) {
     try {
-      const response = await fetch(`${BASE_URL}/api/orders/${orderId}/assign/`, {
+      return await apiClient(`/api/orders/${orderId}/assign/`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          partner_id: 1,
-        }),
       });
-
-      return await response.json();
     } catch (error) {
       console.error("ERROR:", error);
     }
@@ -34,11 +25,7 @@ export const partnerService = {
 
   async getMyOrders(partnerId: number) {
     try {
-      const response = await fetch(
-        `${BASE_URL}/api/orders/assigned/?partner_id=${partnerId}`
-      );
-
-      const data = await response.json();
+      const data = await apiClient('/api/orders/assigned/');
       return data;
     } catch (error) {
       console.error("ERROR:", error);

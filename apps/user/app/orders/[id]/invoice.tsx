@@ -30,7 +30,8 @@ export default function InvoiceScreen() {
     }
 
     // Generate mock items based on scrap types selected
-    const mockItems = order.scrapTypes.map(type => {
+    const scrapTypes = order.scrapTypes || order.scrap_types || [];
+    const mockItems = scrapTypes.map(type => {
         const weightStr = (Math.floor(Math.random() * 10) + 1).toString() + ' kg';
         const rateStr = '₹' + (Math.floor(Math.random() * 20) + 5).toString();
         const amountStr = '₹' + (parseInt(weightStr) * parseInt(rateStr.substring(1))).toString();
@@ -52,9 +53,9 @@ export default function InvoiceScreen() {
             <AppHeader title="Invoice Details" showBack />
             <ScreenContainer scrollable contentContainerStyle={styles.container}>
                 <InvoiceTemplate
-                    orderId={order.id}
+                    orderId={String(order.id)}
                     date={formattedDate}
-                    time={order.timeSlot}
+                    time={order.timeSlot || order.time_slot || ''}
                     items={mockItems}
                     totalAmount={`₹${totalAmount}`}
                 />

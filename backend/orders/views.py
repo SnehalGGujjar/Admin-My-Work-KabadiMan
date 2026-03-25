@@ -1,13 +1,15 @@
 from django.shortcuts import render
 from locations import models
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from django.utils import timezone
 from .models import Order
 from wallet.models import PartnerWallet, WalletTransaction
+from accounts.models import Customer
+from partners.models import Partner
 from decimal import Decimal
 import random
-
 
 
 # @api_view(['POST'])
@@ -31,6 +33,7 @@ import random
 #     return Response({"message": "Order created", "order_id": order.order_id}, status=201)
 # 1️⃣ CREATE ORDER  
 @api_view(['POST'])
+@permission_classes([IsAuthenticated])
 def create_order(request):
     data = request.data
 
@@ -50,7 +53,10 @@ def create_order(request):
     # 🔥 FIX 2: get image properly
     image = request.FILES.get('image')
 
+    customer = Customer.objects.filter(phone=request.user.username).first()
+
     order = Order.objects.create(
+        customer=customer,
         customer_name=data.get('customer_name'),
         phone=data.get('phone'),
 
@@ -64,6 +70,20 @@ def create_order(request):
 
         status='pending'
     )
+
+    # 🔥 FIX: Explicit float casting for Coordinate payloads
+    lat_str = data.get('latitude')
+    lng_str = data.get('longitude')
+
+    latitude = float(lat_str) if lat_str else None
+    longitude = float(lng_str) if lng_str else None
+
+    order.latitude = latitude
+    order.longitude = longitude
+    order.save()
+
+    print("REQUEST DATA:", request.data)
+    print("LAT:", latitude, "LNG:", longitude)
 
     # return Response({
     #     "message": "Order created",
@@ -79,6 +99,7 @@ def create_order(request):
 
 # 2️⃣ ASSIGN PARTNER
 @api_view(['POST'])
+@permission_classes([IsAuthenticated])
 def assign_partner(request, order_id):
     try:
         order = Order.objects.get(order_id=order_id)
@@ -86,11 +107,17 @@ def assign_partner(request, order_id):
     except Order.DoesNotExist:
         return Response({"error": "Order not found"})
 
-    partner_id = request.data.get('partner_id')
-    if not partner_id:
-        return Response({"error": "partner_id required"})
+    # Usually a partner would self-assign, so we identify partner from request.user
+    partner = Partner.objects.filter(phone=request.user.username).first()
+    if not partner:
+        # Fallback to request data if used by admin panel
+        partner_id = request.data.get('partner_id')
+        if not partner_id:
+            return Response({"error": "partner_id required"})
+        order.assigned_partner_id = partner_id
+    else:
+        order.assigned_partner = partner
 
-    order.assigned_partner_id = request.data.get('partner_id')
     order.assigned_at = timezone.now()
     order.status = 'assigned'
     order.save()
@@ -100,6 +127,7 @@ def assign_partner(request, order_id):
 
 # 3️⃣ ON THE WAY
 @api_view(['POST'])
+@permission_classes([IsAuthenticated])
 def on_the_way(request, order_id):
     try:
         order = Order.objects.get(order_id=order_id)
@@ -115,6 +143,7 @@ def on_the_way(request, order_id):
 
 # 4️⃣ ARRIVED + OTP GENERATE
 @api_view(['POST'])
+@permission_classes([IsAuthenticated])
 def arrived(request, order_id):
     try:
         order = Order.objects.get(order_id=order_id)
@@ -134,6 +163,7 @@ def arrived(request, order_id):
 
 # 5️⃣ OTP VERIFY
 @api_view(['POST'])
+@permission_classes([IsAuthenticated])
 def verify_otp(request, order_id):
     try:
         order = Order.objects.get(order_id=order_id)
@@ -153,6 +183,7 @@ def verify_otp(request, order_id):
 
 # 6️⃣ START COLLECTION
 @api_view(['POST'])
+@permission_classes([IsAuthenticated])
 def start_collection(request, order_id):
     try:
         order = Order.objects.get(order_id=order_id)
@@ -171,6 +202,7 @@ def start_collection(request, order_id):
 
 # 7️⃣ SUBMIT INVOICE
 @api_view(['POST'])
+@permission_classes([IsAuthenticated])
 def submit_invoice(request, order_id):
     try:
         order = Order.objects.get(order_id=order_id)
@@ -190,6 +222,7 @@ def submit_invoice(request, order_id):
 
 # 8️⃣ ADMIN APPROVAL
 @api_view(['POST'])
+@permission_classes([IsAuthenticated])
 def approve_invoice(request, order_id):
     try:
         order = Order.objects.get(order_id=order_id)
@@ -228,8 +261,28 @@ def approve_invoice(request, order_id):
         "message": "Order completed + commission deducted",
         "wallet_balance": wallet.balance
     })
+    
 
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def update_partner_location(request):
+    order_id = request.data.get("order_id")
+    lat = request.data.get("latitude")
+    lng = request.data.get("longitude")
+
+    try:
+        order = Order.objects.get(order_id=order_id)
+
+        order.partner_latitude = lat
+        order.partner_longitude = lng
+        order.save()
+
+        return Response({"status": "location updated"})
+    except Order.DoesNotExist:
+        return Response({"error": "Order not found"}, status=404)
+   
 @api_view(['GET'])
+@permission_classes([IsAuthenticated])
 def get_order(request, order_id):
     try:
         order = Order.objects.get(order_id=order_id)
@@ -239,18 +292,28 @@ def get_order(request, order_id):
             "status": order.status,
             "partner": order.assigned_partner.name if order.assigned_partner else None,
             "otp": order.otp,
+            "latitude": order.latitude,
+            "longitude": order.longitude,
         })
-    except:
+    except Exception as e:
         return Response({"error": "Order not found"})
     
-# 9️⃣ GET ORDERS (for partner app)
+# 9. GET ORDERS (dynamic for partner vs user)
 @api_view(['GET'])
+@permission_classes([IsAuthenticated])
 def get_orders(request):
-    orders = Order.objects.filter(status='pending')  # later we filter
+    user = request.user
+    customer = Customer.objects.filter(phone=user.username).first()
+    
+    if customer:
+        orders = Order.objects.filter(customer=customer)
+    else:
+        orders = Order.objects.filter(status='pending')  # later we filter for partners
 
     data = []
     for order in orders:
         data.append({
+            "id": order.order_id,
             "order_id": order.order_id,
             "customer_name": order.customer_name,
             "phone": order.phone,
@@ -258,7 +321,11 @@ def get_orders(request):
             "description": order.description,
             "pickup_date": order.pickup_date,
             "time_slot": order.time_slot,
+            "scheduled_date": order.pickup_date,
             "status": order.status,
+            "created_at": order.created_at,
+            "latitude": order.latitude,
+            "longitude": order.longitude,
             "image": request.build_absolute_uri(order.image.url) if order.image else None
         })
 
@@ -266,13 +333,19 @@ def get_orders(request):
    
 #get assigned orders for partner
 @api_view(['GET'])
+@permission_classes([IsAuthenticated])
 def get_assigned_orders(request):
-    partner_id = request.GET.get('partner_id')
+    partner = Partner.objects.filter(phone=request.user.username).first()
+    if partner:
+        partner_id = partner.id
+    else:
+        partner_id = request.GET.get('partner_id')
 
     orders = Order.objects.filter(
         assigned_partner_id=partner_id,
-        status='assigned'
+        status__in=['assigned', 'on_the_way', 'arrived', 'collecting']
     )
+    # Excludes strictly completed/cancelled
 
     data = []
     for order in orders:
@@ -282,7 +355,11 @@ def get_assigned_orders(request):
             "scrap_types": order.scrap_types,
             "pickup_date": order.pickup_date,
             "time_slot": order.time_slot,
-            "status": order.status
+            "status": order.status,
+            "created_at": order.created_at,
+            "scheduled_date": order.pickup_date,
+            "latitude": order.latitude,
+            "longitude": order.longitude
         })
 
     return Response(data)

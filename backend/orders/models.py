@@ -15,7 +15,7 @@ class Order(models.Model):
 
     order_id = models.AutoField(primary_key=True)
 
-    # 🔥 RELATIONS (FIXED)
+    # RELATIONS (FIXED)
     customer = models.ForeignKey(
         'accounts.Customer',
         on_delete=models.SET_NULL,
@@ -37,7 +37,7 @@ class Order(models.Model):
         blank=True
     )
 
-    # 🔥 BASIC INFO (KEEP SAFE)
+    # BASIC INFO (KEEP SAFE)
     customer_name = models.CharField(max_length=100, null=True, blank=True)
     phone = models.CharField(max_length=15, null=True, blank=True)
     scrap_types = models.JSONField(null=True, blank=True)
@@ -45,19 +45,23 @@ class Order(models.Model):
     image = models.ImageField(upload_to='orders/', null=True, blank=True)
     pickup_date = models.DateField(null=True, blank=True)
     time_slot = models.CharField(max_length=50, null=True, blank=True)
-    # 🔥 STATUS
+
+    # 🔥 LOCATION (ADD HERE)
+    latitude = models.FloatField(null=True, blank=True)
+    longitude = models.FloatField(null=True, blank=True)
+    # STATUS
     status = models.CharField(
         max_length=30,
         choices=STATUS_CHOICES,
         default='assigned'
     )
 
-    # 🔥 OTP SYSTEM
+    # OTP SYSTEM
     otp = models.CharField(max_length=4, null=True, blank=True)
     otp_verified = models.BooleanField(default=False)
     otp_created_at = models.DateTimeField(null=True, blank=True)
 
-    # 🔥 INVOICE SYSTEM
+    # INVOICE SYSTEM
     customer_amount = models.FloatField(null=True, blank=True)
     partner_amount = models.FloatField(null=True, blank=True)
     commission = models.FloatField(null=True, blank=True)
@@ -65,7 +69,7 @@ class Order(models.Model):
     admin_approved = models.BooleanField(default=False)
     payment_done = models.BooleanField(default=False)
 
-    # 🔥 TIMESTAMPS (TAT TRACKING)
+    # TIMESTAMPS (TAT TRACKING)
     assigned_at = models.DateTimeField(null=True, blank=True)
     on_the_way_at = models.DateTimeField(null=True, blank=True)
     arrived_at = models.DateTimeField(null=True, blank=True)
