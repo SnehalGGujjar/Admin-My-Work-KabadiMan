@@ -2,10 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, Platform } from 'react-native';
 import { AppButton } from '../../components/AppButton';
 import { AppHeader } from '../../components/AppHeader';
 import { ScreenContainer } from '../../components/ScreenContainer';
@@ -36,13 +35,6 @@ export default function CreatePickupScreen() {
     const [error, setError] = useState<string>('');
     const [loading, setLoading] = useState(false);
 
-    // Address State
-    const [coordinates, setCoordinates] = useState<{ latitude: number, longitude: number } | null>(null);
-    const [flatNo, setFlatNo] = useState('');
-    const [street, setStreet] = useState('');
-    const [landmark, setLandmark] = useState('');
-    const [locationLoading, setLocationLoading] = useState(false);
-
     const toggleType = (id: string) => {
         setSelectedTypes(prev =>
             prev.includes(id) ? prev.filter(t => t !== id) : [...prev, id]
@@ -61,9 +53,7 @@ export default function CreatePickupScreen() {
 
     const pickImage = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
-        // 🔥 FIX: deprecated → updated
-        mediaTypes: ['images'],  // ✅ CHANGED (was MediaTypeOptions.Images)
-
+        mediaTypes: ['images'], 
         allowsEditing: true,
         aspect: [4, 3],
         quality: 0.8,
@@ -71,37 +61,6 @@ export default function CreatePickupScreen() {
 
     if (!result.canceled) setImageUri(result.assets[0].uri);
 };
-
-    const getLocation = async () => {
-        setLocationLoading(true);
-        setError('');
-        try {
-            const { status } = await Location.requestForegroundPermissionsAsync();
-            if (status !== 'granted') {
-                setError('Location permission is required to capture your address.');
-                return;
-            }
-
-            const loc = await Location.getCurrentPositionAsync({});
-            const lat = loc.coords.latitude;
-            const lng = loc.coords.longitude;
-            setCoordinates({ latitude: lat, longitude: lng });
-
-            // Reverse geocode
-            const geocode = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
-            if (geocode.length > 0) {
-                const place = geocode[0];
-                const area = [place.name, place.street, place.district, place.city].filter(Boolean).join(', ');
-                if (area && !street) {
-                    setStreet(area);
-                }
-            }
-        } catch (e) {
-            setError('Failed to fetch location. Please enter details manually.');
-        } finally {
-            setLocationLoading(false);
-        }
-    };
 
    //old code 
 
@@ -147,16 +106,6 @@ export default function CreatePickupScreen() {
         return;
     }
 
-    if (!flatNo.trim() || !street.trim()) {
-        setError('Provide complete pickup address (Flat & Street).');
-        return;
-    }
-
-    if (!coordinates) {
-        setError('Please capture your location using the GPS button.');
-        return;
-    }
-
     if (!description.trim()) {
         setError('Provide a description of the scrap.');
         return;
@@ -190,7 +139,8 @@ export default function CreatePickupScreen() {
             customer_name: parsedUser?.name || "Soumya",
             phone: parsedUser?.phone || "9999999999",
 
-            // 🔥 FIXED (camelCase → snake_case)
+            // 🔥 STRUCUTRED ITEMS
+            scrap_items: typesNames.map(name => ({ scrap_type: name, quantity: 0 })),
             scrap_types: typesNames,
 
             // ✅ same
@@ -203,14 +153,7 @@ export default function CreatePickupScreen() {
             pickup_date: selectedDate.toISOString().split('T')[0],
 
             // 🔥 FIXED (timeSlot → time_slot)
-            time_slot: selectedTimeSlot,
-
-            // 🔥 NEW FIELDS
-            latitude: coordinates.latitude,
-            longitude: coordinates.longitude,
-            flat_no: flatNo,
-            street: street,
-            landmark: landmark
+            time_slot: selectedTimeSlot
         });
 
         // ==========================
@@ -241,7 +184,6 @@ export default function CreatePickupScreen() {
 
     const stepsCompleted = [
         selectedTypes.length > 0,
-        flatNo.trim().length > 0 && street.trim().length > 0 && coordinates !== null,
         description.trim().length > 0,
         true,
         true,
@@ -300,51 +242,6 @@ export default function CreatePickupScreen() {
                             );
                         })}
                     </View>
-                </View>
-
-                {/* Step 2: Pickup Address */}
-                <View style={styles.section}>
-                    <View style={styles.stepHeader}>
-                        <View style={styles.stepBadge}><Text style={styles.stepNum}>2</Text></View>
-                        <Text style={styles.sectionTitle}>Pickup Address</Text>
-                    </View>
-                    
-                    <AppButton
-                        title={coordinates ? "Location Captured ✓" : "Use Current Location"}
-                        onPress={getLocation}
-                        loading={locationLoading}
-                        variant={coordinates ? "primary" : "outline"}
-                        icon={coordinates ? "checkmark-circle" : "navigate"}
-                        style={{ marginBottom: theme.spacing.md }}
-                    />
-
-                    {coordinates && (
-                        <Text style={{ color: theme.colors.success, fontSize: 12, marginBottom: theme.spacing.md, textAlign: 'center' }}>
-                            Lat: {coordinates.latitude.toFixed(4)}, Lng: {coordinates.longitude.toFixed(4)}
-                        </Text>
-                    )}
-
-                    <TextInput
-                        style={styles.input}
-                        placeholder="Flat / House No. / Building *"
-                        placeholderTextColor={theme.colors.textTertiary}
-                        value={flatNo}
-                        onChangeText={setFlatNo}
-                    />
-                    <TextInput
-                        style={styles.input}
-                        placeholder="Street / Colony / Area *"
-                        placeholderTextColor={theme.colors.textTertiary}
-                        value={street}
-                        onChangeText={setStreet}
-                    />
-                    <TextInput
-                        style={[styles.input, { marginBottom: 0 }]}
-                        placeholder="Landmark (Optional)"
-                        placeholderTextColor={theme.colors.textTertiary}
-                        value={landmark}
-                        onChangeText={setLandmark}
-                    />
                 </View>
 
                 {/* Step 3 */}

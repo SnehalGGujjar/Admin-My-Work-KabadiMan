@@ -49,6 +49,8 @@ class Order(models.Model):
     # 🔥 LOCATION (ADD HERE)
     latitude = models.FloatField(null=True, blank=True)
     longitude = models.FloatField(null=True, blank=True)
+    partner_latitude = models.FloatField(null=True, blank=True)
+    partner_longitude = models.FloatField(null=True, blank=True)
     # STATUS
     status = models.CharField(
         max_length=30,

@@ -1,360 +1,222 @@
-// import { View, Text, StyleSheet, Switch, ScrollView } from "react-native";
-// import { Colors } from "../../constants/theme";
-// import { SafeAreaView } from "react-native-safe-area-context";
-// import { useEffect, useState } from "react";
-// import { Button } from "react-native";
-// import { partnerService } from "../../services/partnerService";
-
-// export default function HomeScreen() {
-//   const isOnline = true;
-//   const [orders, setOrders] = useState([]);
-  
-
-//   useEffect(() => {
-//     const fetchOrders = async () => {
-//       const data = await partnerService.getOrders();
-//       setOrders(data);
-//     };
-
-//     fetchOrders();
-//   }, []);
-
-// const handleAccept = async (orderId: number) => {
-//   await partnerService.acceptOrder(orderId);
-//   alert("Order Accepted");
-  
-//   // refresh list
-//   const data = await partnerService.getOrders();
-//   setOrders(data);
-// };
-//   return (
-//     <ScrollView style={styles.container}>
-//       {/* Welcome */}
-//       <Text style={styles.welcome}>Welcome back,</Text>
-//       <Text style={styles.name}>Rajesh Kumar</Text>
-
-//       {/* Online Card */}
-//       <View style={styles.card}>
-//         <View>
-//           <Text style={styles.cardTitle}>You're Online</Text>
-//           <Text style={styles.cardSubtitle}>Ready to receive orders</Text>
-//         </View>
-//         <Switch value={isOnline} />
-//       </View>
-
-//       {/* Wallet Card */}
-//       <View style={styles.walletCard}>
-//         <Text style={styles.walletTitle}>Wallet Balance</Text>
-//         <Text style={styles.walletAmount}>₹2,500</Text>
-//       </View>
-
-//       {/* Active Order */}
-//       <View style={styles.orderCard}>
-//         <Text style={styles.badge}>Active Order</Text>
-//         <Text style={styles.orderId}>ORD001</Text>
-//         <Text style={styles.orderLocation}>📍 Andheri West</Text>
-//         <Text style={styles.orderTime}>10:00 AM - 12:00 PM</Text>
-//       </View>
-     
-//      {/* 🔥 AVAILABLE ORDERS */}
-// <Text style={{ fontSize: 18, fontWeight: "bold", marginBottom: 10 }}>
-//   Available Orders
-// </Text>
-
-// {orders.length === 0 ? (
-//   <Text>No orders available</Text>
-// ) : (
-//   orders.map((order: any) => (
-//     <View key={order.order_id} style={styles.orderCard}>
-      
-//       <Text style={styles.orderId}>Order #{order.order_id}</Text>
-//       <Text>👤 {order.customer_name}</Text>
-//       <Text>♻️ {order.scrap_types?.join(", ")}</Text>
-//       <Text>📅 {order.pickup_date}</Text>
-//       <Text>⏰ {order.time_slot}</Text>
-
-//       <Button
-//         title="Accept Order"
-//         onPress={() => handleAccept(order.order_id)}
-//       />
-
-//     </View>
-//   ))
-// )}
-     
-//       {/* Stats */}
-//       <View style={styles.statsContainer}>
-//         <View style={styles.statBox}>
-//           <Text style={styles.statNumber}>1</Text>
-//           <Text style={styles.statLabel}>Today's Orders</Text>
-//         </View>
-//         <View style={styles.statBox}>
-//           <Text style={styles.statNumber}>0</Text>
-//           <Text style={styles.statLabel}>Upcoming</Text>
-//         </View>
-//         <View style={styles.statBox}>
-//           <Text style={styles.statNumber}>1</Text>
-//           <Text style={styles.statLabel}>Completed</Text>
-//         </View>
-//         <View style={styles.statBox}>
-//           <Text style={styles.statNumber}>0</Text>
-//           <Text style={styles.statLabel}>Cancelled</Text>
-//         </View>
-//       </View>
-//     </ScrollView>
-//   );
-// }
-
-// const styles = StyleSheet.create({
-//   container: {
-//     backgroundColor: Colors.light.background,
-//     flex: 1,
-//     padding: 16,
-//   },
-
-//   welcome: {
-//     color: Colors.light.gray,
-//     fontSize: 14,
-//   },
-
-//   name: {
-//     fontSize: 22,
-//     fontWeight: "bold",
-//     marginBottom: 16,
-//   },
-
-//   card: {
-//     backgroundColor: Colors.light.card,
-//     borderRadius: 12,
-//     padding: 16,
-//     marginBottom: 16,
-//     flexDirection: "row",
-//     justifyContent: "space-between",
-//     alignItems: "center",
-//   },
-
-//   cardTitle: {
-//     fontSize: 16,
-//     fontWeight: "600",
-//   },
-
-//   cardSubtitle: {
-//     color: Colors.light.gray,
-//   },
-
-//   walletCard: {
-//     backgroundColor: Colors.light.primary,
-//     borderRadius: 12,
-//     padding: 16,
-//     marginBottom: 16,
-//   },
-
-//   walletTitle: {
-//     color: "#fff",
-//     fontSize: 14,
-//   },
-
-//   walletAmount: {
-//     color: "#fff",
-//     fontSize: 28,
-//     fontWeight: "bold",
-//   },
-
-//   orderCard: {
-//     backgroundColor: Colors.light.card,
-//     borderRadius: 12,
-//     padding: 16,
-//     marginBottom: 16,
-//     borderWidth: 2,
-//     borderColor: "#FFA500",
-//   },
-
-//   badge: {
-//     color: "#fff",
-//     backgroundColor: "#FF6B00",
-//     alignSelf: "flex-start",
-//     paddingHorizontal: 8,
-//     paddingVertical: 4,
-//     borderRadius: 6,
-//     marginBottom: 8,
-//   },
-
-//   orderId: {
-//     fontWeight: "bold",
-//     fontSize: 16,
-//   },
-
-//   orderLocation: {
-//     color: Colors.light.gray,
-//   },
-
-//   orderTime: {
-//     color: Colors.light.gray,
-//   },
-
-//   statsContainer: {
-//     flexDirection: "row",
-//     flexWrap: "wrap",
-//     justifyContent: "space-between",
-//   },
-
-//   statBox: {
-//     backgroundColor: Colors.light.card,
-//     width: "48%",
-//     borderRadius: 12,
-//     padding: 16,
-//     marginBottom: 12,
-//     alignItems: "center",
-//   },
-
-//   statNumber: {
-//     fontSize: 22,
-//     fontWeight: "bold",
-//   },
-
-//   statLabel: {
-//     color: Colors.light.gray,
-//   },
-// });
-import { View, Text, StyleSheet, Switch, ScrollView, Button } from "react-native";
+import React, { useEffect, useState, useCallback } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  Switch,
+  ScrollView,
+  TouchableOpacity,
+  RefreshControl,
+  Alert,
+  ActivityIndicator,
+} from "react-native";
 import { Colors } from "../../constants/theme";
-import { useEffect, useState } from "react";
 import { partnerService } from "../../services/partnerService";
 
 export default function HomeScreen() {
-  const isOnline = true;
-
-  // ✅ STATES
+  const [isOnline, setIsOnline] = useState(true);
   const [orders, setOrders] = useState<any[]>([]);
-  const [myOrders, setMyOrders] = useState<any[]>([]);
+  const [partnerName, setPartnerName] = useState("Partner");
+  const [refreshing, setRefreshing] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [stats, setStats] = useState({ today: 0, active: 0, completed: 0, cancelled: 0 });
 
-  // ✅ LOAD FUNCTIONS
-  const loadOrders = async () => {
-    const data = await partnerService.getOrders();
-    console.log("ORDERS FROM API:", data);
-    setOrders(data || []);
-  };
+  const loadData = useCallback(async () => {
+    try {
+      const [availableOrders, profile, activeOrders, completedOrders, cancelledOrders] =
+        await Promise.all([
+          partnerService.getOrders(),
+          partnerService.getProfile(),
+          partnerService.getMyOrders(),
+          partnerService.getOrderHistory("completed"),
+          partnerService.getOrderHistory("cancelled"),
+        ]);
 
-  const loadMyOrders = async () => {
-    const data = await partnerService.getMyOrders(1); // temporary partner id
-    setMyOrders(data || []);
-  };
+      setOrders(availableOrders || []);
 
-  // ✅ ONLY ONE useEffect
-  useEffect(() => {
-    loadOrders();
-    loadMyOrders();
+      if (profile?.name) {
+        setPartnerName(profile.name);
+        setIsOnline(profile.is_available ?? true);
+      }
+
+      setStats({
+        today: (activeOrders?.length || 0) + (availableOrders?.length || 0),
+        active: activeOrders?.length || 0,
+        completed: completedOrders?.length || 0,
+        cancelled: cancelledOrders?.length || 0,
+      });
+    } catch (error) {
+      console.error("Failed to load home data:", error);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  // ✅ ACCEPT HANDLER
-  const handleAccept = async (orderId: number) => {
-    await partnerService.acceptOrder(orderId);
-    alert("Order Accepted");
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
-    // refresh both lists
-    loadOrders();
-    loadMyOrders();
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await loadData();
+    setRefreshing(false);
+  }, [loadData]);
+
+  const handleAccept = async (orderId: number) => {
+    try {
+      await partnerService.acceptOrder(orderId);
+      Alert.alert("Success", "Order accepted! Check your Orders tab.");
+      loadData();
+    } catch (error) {
+      Alert.alert("Error", "Failed to accept order");
+    }
   };
 
-  const sortedAvailable = [...orders].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-  const activeMyOrders = [...myOrders]
-      .filter(order => ["assigned", "on_the_way", "arrived", "collecting"].includes(order.status))
-      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  const handleReject = async (orderId: number) => {
+    Alert.alert("Reject Order", "Are you sure you want to reject this order?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Reject",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            await partnerService.rejectOrder(orderId);
+            Alert.alert("Rejected", "Order has been rejected.");
+            loadData();
+          } catch (error) {
+            Alert.alert("Error", "Failed to reject order");
+          }
+        },
+      },
+    ]);
+  };
+
+  const sortedOrders = [...orders].sort(
+    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+  );
+
+  if (loading) {
+    return (
+      <View style={[styles.container, { justifyContent: "center", alignItems: "center" }]}>
+        <ActivityIndicator size="large" color={Colors.light.primary} />
+      </View>
+    );
+  }
 
   return (
-    <ScrollView style={styles.container}>
+    <ScrollView
+      style={styles.container}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+    >
       {/* Welcome */}
       <Text style={styles.welcome}>Welcome back,</Text>
-      <Text style={styles.name}>Rajesh Kumar</Text>
+      <Text style={styles.name}>{partnerName}</Text>
 
       {/* Online Card */}
       <View style={styles.card}>
         <View>
-          <Text style={styles.cardTitle}>You're Online</Text>
-          <Text style={styles.cardSubtitle}>Ready to receive orders</Text>
+          <Text style={styles.cardTitle}>
+            {isOnline ? "You're Online" : "You're Offline"}
+          </Text>
+          <Text style={styles.cardSubtitle}>
+            {isOnline ? "Ready to receive orders" : "Go online to receive orders"}
+          </Text>
         </View>
-        <Switch value={isOnline} />
+        <Switch
+          value={isOnline}
+          onValueChange={(val) => setIsOnline(val)}
+          trackColor={{ false: "#ccc", true: Colors.light.primary }}
+        />
       </View>
-
-      {/* Wallet Card */}
-      <View style={styles.walletCard}>
-        <Text style={styles.walletTitle}>Wallet Balance</Text>
-        <Text style={styles.walletAmount}>₹2,500</Text>
-      </View>
-
-      <Button title="Refresh Orders" onPress={loadOrders} />
-
-      {/* 🔥 AVAILABLE ORDERS */}
-      <Text style={{ fontSize: 18, fontWeight: "bold", marginBottom: 10 }}>
-        Available Orders
-      </Text>
-
-      {sortedAvailable.length === 0 ? (
-        <Text>No orders available</Text>
-      ) : (
-        sortedAvailable.map((order, index) => (
-          <View key={order.order_id} style={styles.orderCard}>
-            <Text style={styles.orderId}>
-              Order #{String(order.order_id).slice(-4)}
-              {index === 0 && <Text style={styles.badgeNew}> NEW</Text>}
-            </Text>
-            <Text>⏳ {new Date(order.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</Text>
-            <Text>👤 {order.customer_name}</Text>
-            <Text>♻️ {order.scrap_types?.join(", ") || "Mixed Scrap"}</Text>
-            <Text>📅 {order.pickup_date}</Text>
-            <Text>⏰ {order.time_slot || "Not scheduled"}</Text>
-
-            <Button
-              title="Accept Order"
-              onPress={() => handleAccept(order.order_id)}
-            />
-          </View>
-        ))
-      )}
-
-      {/* 🔥 MY ORDERS */}
-      <Text style={{ fontSize: 18, fontWeight: "bold", marginTop: 20, marginBottom: 10 }}>
-        My Orders
-      </Text>
-
-      {activeMyOrders.length === 0 ? (
-        <Text>No assigned orders</Text>
-      ) : (
-        activeMyOrders.map((order, index) => (
-          <View key={order.order_id} style={styles.orderCard}>
-            <Text style={styles.orderId}>
-              Order #{String(order.order_id).slice(-4)}
-              {index === 0 && <Text style={styles.badgeNew}> NEW</Text>}
-            </Text>
-            <Text>⏳ {new Date(order.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</Text>
-            <Text>👤 {order.customer_name}</Text>
-            <Text>♻️ {order.scrap_types?.join(", ") || "Mixed Scrap"}</Text>
-            <Text>📅 {order.pickup_date}</Text>
-            <Text>⏰ {order.time_slot || "Not scheduled"}</Text>
-            <Text style={styles.badgeStatus}>Status: {order.status}</Text>
-          </View>
-        ))
-      )}
 
       {/* Stats */}
       <View style={styles.statsContainer}>
         <View style={styles.statBox}>
-          <Text style={styles.statNumber}>1</Text>
-          <Text style={styles.statLabel}>Today's Orders</Text>
+          <Text style={styles.statNumber}>{stats.today}</Text>
+          <Text style={styles.statLabel}>Today</Text>
         </View>
         <View style={styles.statBox}>
-          <Text style={styles.statNumber}>0</Text>
-          <Text style={styles.statLabel}>Upcoming</Text>
+          <Text style={styles.statNumber}>{stats.active}</Text>
+          <Text style={styles.statLabel}>Active</Text>
         </View>
         <View style={styles.statBox}>
-          <Text style={styles.statNumber}>1</Text>
-          <Text style={styles.statLabel}>Completed</Text>
+          <Text style={styles.statNumber}>{stats.completed}</Text>
+          <Text style={styles.statLabel}>Done</Text>
         </View>
         <View style={styles.statBox}>
-          <Text style={styles.statNumber}>0</Text>
+          <Text style={styles.statNumber}>{stats.cancelled}</Text>
           <Text style={styles.statLabel}>Cancelled</Text>
         </View>
       </View>
+
+      {/* 🔥 INCOMING ORDERS */}
+      <Text style={styles.sectionTitle}>New Incoming Orders</Text>
+
+      {sortedOrders.length === 0 ? (
+        <View style={styles.emptyCard}>
+          <Text style={styles.emptyIcon}>📭</Text>
+          <Text style={styles.emptyText}>No new orders right now</Text>
+          <Text style={styles.emptySubtext}>Pull down to refresh</Text>
+        </View>
+      ) : (
+        sortedOrders.map((order, index) => (
+          <View key={order.order_id || order.id} style={styles.orderCard}>
+            {/* Header Row */}
+            <View style={styles.orderHeader}>
+              <Text style={styles.orderId}>
+                Order #{String(order.order_id || order.id).slice(-4)}
+              </Text>
+              {index === 0 && (
+                <View style={styles.newBadge}>
+                  <Text style={styles.newBadgeText}>NEW</Text>
+                </View>
+              )}
+            </View>
+
+            {/* Order Info */}
+            <View style={styles.orderInfo}>
+              <Text style={styles.orderInfoRow}>
+                👤 {order.customer_name || "Customer"}
+              </Text>
+              <Text style={styles.orderInfoRow}>
+                ♻️ {order.scrap_types?.join(", ") || "Mixed Scrap"}
+              </Text>
+              <Text style={styles.orderInfoRow}>
+                📅 {order.pickup_date || "Not scheduled"}
+              </Text>
+              <Text style={styles.orderInfoRow}>
+                ⏰ {order.time_slot || "Flexible"}
+              </Text>
+              <Text style={styles.orderInfoRow}>
+                ⏳{" "}
+                {new Date(order.created_at).toLocaleTimeString([], {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </Text>
+            </View>
+
+            {/* Action Buttons */}
+            <View style={styles.actionRow}>
+              <TouchableOpacity
+                style={styles.acceptBtn}
+                onPress={() => handleAccept(order.order_id || order.id)}
+              >
+                <Text style={styles.acceptBtnText}>✓ Accept</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.rejectBtn}
+                onPress={() => handleReject(order.order_id || order.id)}
+              >
+                <Text style={styles.rejectBtnText}>✕ Reject</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ))
+      )}
+
+      <View style={{ height: 30 }} />
     </ScrollView>
   );
 }
@@ -389,72 +251,122 @@ const styles = StyleSheet.create({
   },
   cardSubtitle: {
     color: Colors.light.gray,
+    marginTop: 2,
   },
-  walletCard: {
-    backgroundColor: Colors.light.primary,
-    borderRadius: 12,
-    padding: 16,
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: "bold",
+    marginBottom: 12,
+    marginTop: 8,
+  },
+  statsContainer: {
+    flexDirection: "row",
+    justifyContent: "space-between",
     marginBottom: 16,
   },
-  walletTitle: {
-    color: "#fff",
-    fontSize: 14,
+  statBox: {
+    backgroundColor: Colors.light.card,
+    width: "23%",
+    borderRadius: 12,
+    padding: 12,
+    alignItems: "center",
   },
-  walletAmount: {
-    color: "#fff",
-    fontSize: 28,
+  statNumber: {
+    fontSize: 20,
     fontWeight: "bold",
+    color: Colors.light.primary,
   },
+  statLabel: {
+    color: Colors.light.gray,
+    fontSize: 12,
+    marginTop: 2,
+  },
+  // Order Card
   orderCard: {
     backgroundColor: Colors.light.card,
-    borderRadius: 12,
+    borderRadius: 14,
     padding: 16,
-    marginBottom: 16,
-    borderWidth: 2,
-    borderColor: "#FFA500",
+    marginBottom: 12,
+    borderLeftWidth: 4,
+    borderLeftColor: Colors.light.primary,
+  },
+  orderHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 10,
   },
   orderId: {
     fontWeight: "bold",
     fontSize: 16,
-    marginBottom: 6,
   },
-  badgeNew: {
-    color: "#fff",
-    backgroundColor: "green",
-    fontSize: 12,
-    paddingHorizontal: 6,
-    borderRadius: 4,
-    overflow: "hidden",
-  },
-  badgeStatus: {
-    color: "#fff",
-    backgroundColor: Colors.light.primary || "#FF6B00",
-    alignSelf: "flex-start",
+  newBadge: {
+    backgroundColor: "#10B981",
     paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingVertical: 3,
     borderRadius: 6,
-    marginTop: 8,
-    fontWeight: 'bold',
-    overflow: "hidden",
   },
-  statsContainer: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
+  newBadgeText: {
+    color: "#fff",
+    fontSize: 11,
+    fontWeight: "700",
   },
-  statBox: {
-    backgroundColor: Colors.light.card,
-    width: "48%",
-    borderRadius: 12,
-    padding: 16,
+  orderInfo: {
     marginBottom: 12,
+  },
+  orderInfoRow: {
+    fontSize: 14,
+    color: "#374151",
+    marginBottom: 3,
+  },
+  actionRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  acceptBtn: {
+    flex: 1,
+    backgroundColor: Colors.light.primary,
+    padding: 12,
+    borderRadius: 10,
     alignItems: "center",
   },
-  statNumber: {
-    fontSize: 22,
-    fontWeight: "bold",
+  acceptBtnText: {
+    color: "#fff",
+    fontWeight: "700",
+    fontSize: 15,
   },
-  statLabel: {
+  rejectBtn: {
+    flex: 1,
+    backgroundColor: "#FEE2E2",
+    padding: 12,
+    borderRadius: 10,
+    alignItems: "center",
+  },
+  rejectBtnText: {
+    color: "#EF4444",
+    fontWeight: "700",
+    fontSize: 15,
+  },
+  // Empty state
+  emptyCard: {
+    backgroundColor: Colors.light.card,
+    borderRadius: 14,
+    padding: 30,
+    alignItems: "center",
+  },
+  emptyIcon: {
+    fontSize: 40,
+    marginBottom: 10,
+  },
+  emptyText: {
+    fontSize: 16,
+    fontWeight: "600",
     color: Colors.light.gray,
+  },
+  emptySubtext: {
+    fontSize: 13,
+    color: "#9CA3AF",
+    marginTop: 4,
   },
 });

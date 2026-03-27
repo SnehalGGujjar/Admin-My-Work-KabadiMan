@@ -1,8 +1,6 @@
-# # from django.contrib import admin
+from django.contrib import admin
+from .models import ScrapCategory, ScrapPrice, PriceUpdateRequest
 
-# # # Register your models here.
-# from django.contrib import admin
-# from .models import ScrapCategory, ScrapPrice
-
-# admin.site.register(ScrapCategory)
-# admin.site.register(ScrapPrice)
+admin.site.register(ScrapCategory)
+admin.site.register(ScrapPrice)
+admin.site.register(PriceUpdateRequest)

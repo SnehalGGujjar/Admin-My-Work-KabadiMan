@@ -82,7 +82,7 @@ export const OrderCard = ({ order, isLatest, onPress, onViewInvoice, onGiveFeedb
 
                 {/* Chips */}
                 <View style={styles.chipRow}>
-                    {(order.scrapTypes || order.scrap_types || []).slice(0, 4).map((type: any, index: number) => (
+                    {(order.items?.map((i: any) => i.scrap_type) || order.scrapTypes || order.scrap_types || []).slice(0, 4).map((type: any, index: number) => (
                         <Chip
                             key={`${type}-${index}`}
                             label={String(type).charAt(0).toUpperCase() + String(type).slice(1)}

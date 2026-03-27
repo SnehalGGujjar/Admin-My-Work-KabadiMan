@@ -41,46 +41,86 @@ def create_order(request):
         return Response({"error": "Missing fields"}, status=400)
 
     import json
+    from locations.models import CustomerAddress
+    from orders.models import OrderItem
 
-    # 🔥 FIX 1: parse scrap_types properly
-    scrap_types = data.get('scrap_types')
-    if scrap_types:
+    scrap_items_raw = data.get('scrap_items')
+    if scrap_items_raw:
         try:
-            scrap_types = json.loads(scrap_types)
+            scrap_items = json.loads(scrap_items_raw)
         except:
-            scrap_types = None
+            scrap_items = []
+    else:
+        # Fallback for old endpoints sending scrap_types list of strings
+        scrap_types = data.get('scrap_types')
+        scrap_items = []
+        if scrap_types:
+            try:
+                types = json.loads(scrap_types)
+                for t in types:
+                    scrap_items.append({"scrap_type": t, "quantity": 0})
+            except:
+                pass
 
-    # 🔥 FIX 2: get image properly
     image = request.FILES.get('image')
 
     customer = Customer.objects.filter(phone=request.user.username).first()
 
-    order = Order.objects.create(
-        customer=customer,
-        customer_name=data.get('customer_name'),
-        phone=data.get('phone'),
-
-        # ✅ FIXED FIELD NAMES
-        scrap_types=scrap_types,
-        description=data.get('description'),
-        image=image,
-
-        pickup_date=data.get('pickup_date'),
-        time_slot=data.get('time_slot'),
-
-        status='pending'
-    )
-
-    # 🔥 FIX: Explicit float casting for Coordinate payloads
+    # Link Customer Address & calculate coordinates
+    address_obj = None
+    flat_no = data.get('flat_no', '')
+    street = data.get('street', '')
+    landmark = data.get('landmark', '')
+    address_text = f"{flat_no}, {street}, {landmark}".strip(", ")
+    
     lat_str = data.get('latitude')
     lng_str = data.get('longitude')
-
     latitude = float(lat_str) if lat_str else None
     longitude = float(lng_str) if lng_str else None
+
+    if customer:
+        if flat_no and street:
+            address_obj, _ = CustomerAddress.objects.get_or_create(
+                customer=customer,
+                address=address_text,
+                defaults={
+                    'city': data.get('city', 'Mumbai'),
+                    'landmark': landmark,
+                    'latitude': latitude,
+                    'longitude': longitude
+                }
+            )
+        else:
+            address_obj = CustomerAddress.objects.filter(customer=customer).last()
+            if address_obj:
+                latitude = address_obj.latitude or latitude
+                longitude = address_obj.longitude or longitude
+
+    order = Order.objects.create(
+        customer=customer,
+        address=address_obj,
+        customer_name=data.get('customer_name') or (customer.name if customer else 'Unknown'),
+        phone=data.get('phone') or request.user.username,
+        description=data.get('description', ''),
+        image=image,
+        pickup_date=data.get('pickup_date'),
+        time_slot=data.get('time_slot'),
+        status='pending'
+    )
 
     order.latitude = latitude
     order.longitude = longitude
     order.save()
+
+    # Create OrderItems dynamically
+    for item in scrap_items:
+        OrderItem.objects.create(
+            order=order,
+            scrap_type=item.get("scrap_type", "Other"),
+            weight=item.get("quantity", 0),
+            price_per_kg=0.0,
+            total_price=0.0
+        )
 
     print("REQUEST DATA:", request.data)
     print("LAT:", latitude, "LNG:", longitude)
@@ -204,20 +244,57 @@ def start_collection(request, order_id):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def submit_invoice(request, order_id):
+    from pricing.models import ScrapPrice
     try:
         order = Order.objects.get(order_id=order_id)
     except Order.DoesNotExist:
         return Response({"error": "Order not found"})
 
-    order.customer_amount = request.data.get('customer_amount')
-    order.partner_amount = request.data.get('partner_amount')
-    order.commission = request.data.get('commission')
+    items_data = request.data.get('items', []) # expect list of dicts: [{"scrap_type": "Plastic", "weight": 5}]
+    
+    total_customer_amount = 0.0
+    total_partner_amount = 0.0
+
+    for item_data in items_data:
+        scrap_type = item_data.get('scrap_type')
+        weight = float(item_data.get('weight', 0))
+
+        # Dynamically fetch pricing
+        scrap_price_obj = ScrapPrice.objects.filter(category__name__iexact=scrap_type).first()
+        base_price = scrap_price_obj.price_per_kg if scrap_price_obj else 0.0
+
+        partner_price = base_price * 1.2 # Assume partner gets 20% more for demonstration logic 
+        customer_price = base_price
+
+        total_partner_price = partner_price * weight
+        total_cust_price = customer_price * weight
+
+        total_customer_amount += total_cust_price
+        total_partner_amount += total_partner_price
+
+        # Update or create the OrderItem
+        order_item, _ = OrderItem.objects.get_or_create(
+            order=order,
+            scrap_type=scrap_type,
+            defaults={'weight': weight, 'price_per_kg': base_price, 'total_price': total_cust_price}
+        )
+        if not _:
+            order_item.weight = weight
+            order_item.price_per_kg = base_price
+            order_item.total_price = total_cust_price
+            order_item.save()
+
+    commission = total_partner_amount - total_customer_amount
+
+    order.customer_amount = total_customer_amount
+    order.partner_amount = total_partner_amount
+    order.commission = commission
 
     order.status = 'invoice_submitted'
     order.invoice_submitted_at = timezone.now()
     order.save()
 
-    return Response({"message": "Invoice submitted"})
+    return Response({"message": "Invoice submitted dynamically", "customer_amount": total_customer_amount, "partner_amount": total_partner_amount, "commission": commission})
 
 
 # 8️⃣ ADMIN APPROVAL
@@ -265,13 +342,18 @@ def approve_invoice(request, order_id):
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
-def update_partner_location(request):
-    order_id = request.data.get("order_id")
+def update_partner_location(request, order_id):
     lat = request.data.get("latitude")
     lng = request.data.get("longitude")
 
+    print("RECEIVED LOCATION:", request.data)
+
     try:
         order = Order.objects.get(order_id=order_id)
+
+        # Reject unauthorized users
+        if order.assigned_partner and order.assigned_partner.phone != request.user.username:
+            return Response({"error": "Unauthorized user"}, status=403)
 
         order.partner_latitude = lat
         order.partner_longitude = lng
@@ -287,13 +369,42 @@ def get_order(request, order_id):
     try:
         order = Order.objects.get(order_id=order_id)
 
+        items = []
+        for item in order.orderitem_set.all():
+            items.append({
+                "id": item.id,
+                "scrap_type": item.scrap_type,
+                "weight": item.weight,
+                "price_per_kg": item.price_per_kg,
+                "total_price": item.total_price
+            })
+
+        # Build address text
+        address_text = ''
+        if order.address:
+            address_text = order.address.address or ''
+        elif order.latitude and order.longitude:
+            address_text = f"Lat: {order.latitude}, Lng: {order.longitude}"
+
         return Response({
             "order_id": order.order_id,
             "status": order.status,
+            "customer_name": order.customer_name,
+            "phone": order.phone,
+            "pickup_date": order.pickup_date,
+            "time_slot": order.time_slot,
+            "address_text": address_text,
             "partner": order.assigned_partner.name if order.assigned_partner else None,
             "otp": order.otp,
             "latitude": order.latitude,
             "longitude": order.longitude,
+            "partner_latitude": order.partner_latitude,
+            "partner_longitude": order.partner_longitude,
+            "customer_amount": order.customer_amount,
+            "partner_amount": order.partner_amount,
+            "commission": order.commission,
+            "items": items,
+            "scrap_types": [i['scrap_type'] for i in items]
         })
     except Exception as e:
         return Response({"error": "Order not found"})
@@ -312,12 +423,23 @@ def get_orders(request):
 
     data = []
     for order in orders:
+        items = []
+        for item in order.orderitem_set.all():
+            items.append({
+                "id": item.id,
+                "scrap_type": item.scrap_type,
+                "weight": item.weight,
+                "price_per_kg": item.price_per_kg,
+                "total_price": item.total_price
+            })
+
         data.append({
             "id": order.order_id,
             "order_id": order.order_id,
             "customer_name": order.customer_name,
             "phone": order.phone,
-            "scrap_types": order.scrap_types,
+            "scrap_types": [i['scrap_type'] for i in items],
+            "items": items,
             "description": order.description,
             "pickup_date": order.pickup_date,
             "time_slot": order.time_slot,
@@ -326,6 +448,9 @@ def get_orders(request):
             "created_at": order.created_at,
             "latitude": order.latitude,
             "longitude": order.longitude,
+            "customer_amount": order.customer_amount,
+            "partner_amount": order.partner_amount,
+            "commission": order.commission,
             "image": request.build_absolute_uri(order.image.url) if order.image else None
         })
 
@@ -349,6 +474,75 @@ def get_assigned_orders(request):
 
     data = []
     for order in orders:
+        items = []
+        for item in order.orderitem_set.all():
+            items.append({
+                "id": item.id,
+                "scrap_type": item.scrap_type,
+                "weight": item.weight,
+                "price_per_kg": item.price_per_kg,
+                "total_price": item.total_price
+            })
+
+        data.append({
+            "order_id": order.order_id,
+            "customer_name": order.customer_name,
+            "scrap_types": [i['scrap_type'] for i in items],
+            "items": items,
+            "pickup_date": order.pickup_date,
+            "time_slot": order.time_slot,
+            "status": order.status,
+            "created_at": order.created_at,
+            "scheduled_date": order.pickup_date,
+            "latitude": order.latitude,
+            "longitude": order.longitude,
+            "customer_amount": order.customer_amount,
+            "partner_amount": order.partner_amount,
+            "commission": order.commission,
+        })
+
+    return Response(data)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def reject_order(request, order_id):
+    """Partner rejects/declines an available order."""
+    try:
+        order = Order.objects.get(order_id=order_id)
+    except Order.DoesNotExist:
+        return Response({"error": "Order not found"}, status=404)
+
+    if order.status != 'assigned':
+        return Response({"error": "Only assigned orders can be rejected"}, status=400)
+
+    # Unassign the partner and set back to pending-like state
+    order.assigned_partner = None
+    order.status = 'cancelled'
+    order.save()
+
+    return Response({"message": f"Order {order_id} rejected"})
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def get_order_history(request):
+    """Returns completed and cancelled orders for the authenticated partner."""
+    partner = Partner.objects.filter(phone=request.user.username).first()
+    if not partner:
+        partner_id = request.GET.get('partner_id')
+    else:
+        partner_id = partner.id
+
+    status_filter = request.GET.get('status', 'completed')
+
+    orders = Order.objects.filter(
+        assigned_partner_id=partner_id,
+        status=status_filter
+    ).order_by('-created_at')
+
+    data = []
+    for order in orders:
         data.append({
             "order_id": order.order_id,
             "customer_name": order.customer_name,
@@ -357,9 +551,11 @@ def get_assigned_orders(request):
             "time_slot": order.time_slot,
             "status": order.status,
             "created_at": order.created_at,
-            "scheduled_date": order.pickup_date,
             "latitude": order.latitude,
-            "longitude": order.longitude
+            "longitude": order.longitude,
+            "customer_amount": order.customer_amount,
+            "partner_amount": order.partner_amount,
+            "commission": order.commission,
         })
 
     return Response(data)

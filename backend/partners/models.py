@@ -7,7 +7,30 @@ class Partner(models.Model):
 
     is_available = models.BooleanField(default=True)
 
+    # Profile fields
+    address = models.TextField(null=True, blank=True)
+    city = models.CharField(max_length=100, null=True, blank=True)
+    aadhaar = models.CharField(max_length=20, null=True, blank=True)
+    pan = models.CharField(max_length=20, null=True, blank=True)
+
+    # Godown
+    godown_address = models.TextField(null=True, blank=True)
+
+    # Documents
+    license_number = models.CharField(max_length=50, null=True, blank=True)
+
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
         return self.name
+
+
+class PartnerVehicle(models.Model):
+    partner = models.OneToOneField(Partner, on_delete=models.CASCADE, related_name='vehicle')
+    vehicle_type = models.CharField(max_length=50, default='Pickup Truck')
+    vehicle_number = models.CharField(max_length=20, null=True, blank=True)
+    vehicle_model = models.CharField(max_length=100, null=True, blank=True)
+    rc_number = models.CharField(max_length=50, null=True, blank=True)
+
+    def __str__(self):
+        return f"{self.partner.name} - {self.vehicle_number or 'No vehicle'}"

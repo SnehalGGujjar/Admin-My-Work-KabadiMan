@@ -7,9 +7,8 @@ import {
     Text,
     TouchableOpacity,
     View,
+    Platform
 } from 'react-native';
-import MapView from 'react-native-maps';
-import { MapViewComponent } from '../components/map/MapViewComponent';
 import { LocationData, locationService } from '../services/locationService';
 import { orderService } from '../services/orderService';
 import { theme } from '../utils/theme';
@@ -17,27 +16,24 @@ import { theme } from '../utils/theme';
 export default function TrackingScreen() {
     const { orderId } = useLocalSearchParams<{ orderId: string }>();
     const router = useRouter();
-    const mapRef = useRef<MapView>(null);
-    const hasFittedMap = useRef(false);
     const [userLocation, setUserLocation] = useState<LocationData | null>(null);
     const [partnerLocation, setPartnerLocation] = useState<LocationData | null>(null);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [orderStatus, setOrderStatus] = useState<string | null>(null);
 
-    // Fetch user location from backend and set partner destination
+    // Fetch user location and partner location from backend via polling
     useEffect(() => {
-        (async () => {
+        let intervalId: any;
+
+        const fetchOrderData = async () => {
             try {
                 let currentOrder: any = null;
                 
                 if (orderId) {
                     currentOrder = await orderService.getOrderById(orderId);
                 } else {
-                    // Fetch orders from API
                     const orders = await orderService.getOrders();
-                    
-                    // Keep the same behavior if it's an array, pick the first one (most recent active order)
                     currentOrder = Array.isArray(orders) ? orders[0] : orders;
                 }
 
@@ -51,19 +47,16 @@ export default function TrackingScreen() {
                 setOrderStatus(status);
 
                 if (status !== 'assigned' && status !== 'on_the_way') {
-                    // Stop loading map coords if not assigned, just show waiting UI
                     setIsLoading(false);
                     return;
                 }
 
                 if (!currentOrder.latitude || !currentOrder.longitude) {
-                    console.log("ORDER COORDS:", currentOrder.latitude, currentOrder.longitude);
+                    console.log("ORDER COORDS MISSING:", currentOrder.latitude, currentOrder.longitude);
                     setErrorMsg('Tracking unavailable: Coordinates missing from order.');
                     setIsLoading(false);
                     return;
                 }
-
-                console.log("ORDER COORDS:", currentOrder.latitude, currentOrder.longitude);
 
                 const lat = Number(currentOrder.latitude);
                 const lng = Number(currentOrder.longitude);
@@ -80,46 +73,29 @@ export default function TrackingScreen() {
                 };
                 setUserLocation(userCoords);
 
-                // Tell locationService where the partner should head
-                locationService.setDestination(userCoords);
+                if (currentOrder.partner_latitude && currentOrder.partner_longitude) {
+                    setPartnerLocation({
+                        latitude: Number(currentOrder.partner_latitude),
+                        longitude: Number(currentOrder.partner_longitude)
+                    });
+                } else {
+                    setPartnerLocation(null);
+                }
             } catch (error) {
                 console.error("Error fetching order location:", error);
                 setErrorMsg('Could not fetch tracking data');
             } finally {
                 setIsLoading(false);
             }
-        })();
-    }, []);
+        };
 
-    // Subscribe to partner location updates
-    useEffect(() => {
-        const unsubscribe = locationService.subscribeToPartnerLocation(
-            (location) => {
-                setPartnerLocation(location);
-            }
-        );
+        fetchOrderData();
+        intervalId = setInterval(fetchOrderData, 8000);
 
-        return () => unsubscribe();
-    }, []);
-
-    // Fit map ONCE when both locations are first available
-    useEffect(() => {
-        if (
-            mapRef.current &&
-            userLocation &&
-            partnerLocation &&
-            !hasFittedMap.current
-        ) {
-            hasFittedMap.current = true;
-            mapRef.current.fitToCoordinates(
-                [userLocation, partnerLocation],
-                {
-                    edgePadding: { top: 120, right: 60, bottom: 220, left: 60 },
-                    animated: true,
-                }
-            );
-        }
-    }, [userLocation, partnerLocation]);
+        return () => {
+            if (intervalId) clearInterval(intervalId);
+        };
+    }, [orderId]);
 
     return (
         <View style={styles.container}>
@@ -131,16 +107,27 @@ export default function TrackingScreen() {
                 </View>
             )}
 
-            {/* Map or Waiting State */}
+            {/* Main Content */}
             {!isLoading && (
-                orderStatus === 'assigned' || orderStatus === 'on_the_way' ? (
+                (orderStatus === 'assigned' || orderStatus === 'on_the_way') ? (
                     userLocation && partnerLocation ? (
-                        <MapViewComponent
-                            userLocation={userLocation}
-                            partnerLocation={partnerLocation}
-                            mapRef={mapRef}
-                        />
-                    ) : null
+                        <View style={styles.trackingFeedContainer}>
+                            <Ionicons name="bicycle-outline" size={80} color={theme.colors.primary} />
+                            <Text style={styles.waitingTitle}>Partner is on the way!</Text>
+                            <Text style={styles.waitingSub}>They will arrive at your address shortly.</Text>
+                            
+                            <View style={styles.etaBox}>
+                                <Ionicons name="time" size={20} color={theme.colors.primaryDark} />
+                                <Text style={styles.etaText}>Estimated arrival: 15-20 mins</Text>
+                            </View>
+                        </View>
+                    ) : (
+                        <View style={styles.waitingContainer}>
+                            <Ionicons name="map-outline" size={64} color={theme.colors.primary} />
+                            <Text style={styles.waitingTitle}>Tracking not started</Text>
+                            <Text style={styles.waitingSub}>Partner location is currently unavailable</Text>
+                        </View>
+                    )
                 ) : (
                     <View style={styles.waitingContainer}>
                         <Ionicons name="time-outline" size={64} color={theme.colors.primary} />
@@ -349,4 +336,26 @@ const styles = StyleSheet.create({
         marginTop: theme.spacing.sm,
         textAlign: 'center',
     },
+    trackingFeedContainer: {
+        ...StyleSheet.absoluteFillObject,
+        backgroundColor: theme.colors.background,
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: theme.spacing.xl,
+    },
+    etaBox: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        marginTop: 20,
+        backgroundColor: theme.colors.primaryLight,
+        paddingHorizontal: 16,
+        paddingVertical: 10,
+        borderRadius: 20,
+    },
+    etaText: {
+        fontSize: theme.typography.sizes.md,
+        fontWeight: '600',
+        color: theme.colors.primaryDark,
+    }
 });

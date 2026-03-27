@@ -1,10 +1,10 @@
-# # from django.contrib import admin
+from django.contrib import admin
+from .models import Partner, PartnerVehicle
 
-# # # Register your models here.
-# from django.contrib import admin
-# from .models import Partner
+@admin.register(Partner)
+class PartnerAdmin(admin.ModelAdmin):
+    list_display = ['id', 'name', 'phone', 'is_available', 'city']
 
-# @admin.register(Partner)
-# class PartnerAdmin(admin.ModelAdmin):
-#     list_display = ['id', 'name', 'phone', 'city', 'is_active']
-#     list_filter = ['is_active']
+@admin.register(PartnerVehicle)
+class PartnerVehicleAdmin(admin.ModelAdmin):
+    list_display = ['id', 'partner', 'vehicle_type', 'vehicle_number']

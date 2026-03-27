@@ -24,7 +24,8 @@
         "googleMaps": {
           "apiKey": "AIzaSyB-CLK7jgWY74V05V0f0dSnrbTQRbsHQCc"
         }
-      }
+      },
+      "package": "com.anonymous.partner"
     },
     "web": {
       "output": "static",
@@ -32,6 +33,13 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Allow Kabadiman Partner to use your location for real-time order tracking.",
+          "locationWhenInUsePermission": "Allow Kabadiman Partner to use your location for order navigation."
+        }
+      ],
       [
         "expo-splash-screen",
         {

@@ -68,9 +68,11 @@ export const orderService = {
       formData.append("phone", orderData.phone);
 
       // ==========================
-      // ✅ SCRAP TYPES (JSONField)
+      // ✅ SCRAP ITEMS (JSONField)
       // ==========================
-      if (orderData.scrap_types) {
+      if (orderData.scrap_items) {
+        formData.append("scrap_items", JSON.stringify(orderData.scrap_items));
+      } else if (orderData.scrap_types) {
         formData.append("scrap_types", JSON.stringify(orderData.scrap_types));
       }
 

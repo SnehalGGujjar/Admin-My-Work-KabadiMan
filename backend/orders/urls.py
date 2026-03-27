@@ -4,7 +4,10 @@ from . import views
 urlpatterns = [
     path('create/', views.create_order),
     path('assigned/', views.get_assigned_orders),
+    path('history/', views.get_order_history),
     path('<int:order_id>/assign/', views.assign_partner),
+    path('<int:order_id>/reject/', views.reject_order),
+    path('<int:order_id>/update-location/', views.update_partner_location),
     path('<int:order_id>/on-the-way/', views.on_the_way),
     path('<int:order_id>/arrived/', views.arrived),
     path('<int:order_id>/verify-otp/', views.verify_otp),

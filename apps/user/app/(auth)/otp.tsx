@@ -62,7 +62,7 @@ export default function OTPScreen() {
                 await authStorage.setTokens(data.access_token, data.refresh_token);
                 setUser({ ...user, phoneNumber: user?.phoneNumber || '', name: user?.name || 'User', completionPercentage: 40 });
                 // @ts-ignore
-                router.push('/(auth)/city-select');
+                router.push('/(auth)/address-setup');
             } else {
                 setError(data.error || 'Invalid OTP. Try 1234');
             }

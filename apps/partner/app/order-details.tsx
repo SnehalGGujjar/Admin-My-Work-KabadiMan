@@ -1,67 +1,265 @@
-import React, { useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Alert } from "react-native";
+import React, { useState, useEffect, useRef, useCallback } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  Alert,
+  ScrollView,
+  ActivityIndicator,
+  Linking,
+} from "react-native";
 import { Colors } from "../constants/theme";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
+import { Platform } from "react-native";
+import {
+  getPartnerOrderById,
+  markOnTheWay,
+  markArrived,
+  startCollection,
+} from "../services/orderService";
+import {
+  startTracking,
+  stopTracking,
+  isTracking,
+  getCurrentPosition,
+  requestLocationPermission,
+} from "../services/trackingService";
 
-type Status =
-  | "assigned"
-  | "on_the_way"
-  | "arrived"
-  | "collection"
-  | "invoice"
-  | "done";
+let NativeMap: any = null;
+if (Platform.OS !== "web") {
+  NativeMap = require("../components/NativeMap").default;
+}
 
 export default function OrderDetails() {
   const router = useRouter();
-  const [status, setStatus] = useState<Status>("assigned");
-  const [showOtpInput, setShowOtpInput] = useState(false);
-  const [otp, setOtp] = useState("");
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const orderId = id || "0";
 
-  function nextStep() {
-        if (status === "assigned") {
-            setStatus("on_the_way");
-        } else if (status === "on_the_way") {
-            setStatus("arrived");
-        } else if (status === "arrived") {
-            Alert.alert(
-                "Enter OTP",
-                "Enter OTP received by customer",
-                [
-                    { text: "Cancel", style: "cancel" },
-                    {
-                        text: "Verify",
-                        onPress: () => setStatus("collection"),
-                    }
-                ]
-            );
-        } else if (status === "collection") {
-            router.push("/collection");
-        } else if (status === "invoice") {
-            setStatus("done");
-        }
+  const [orderData, setOrderData] = useState<any>(null);
+  const [partnerCoords, setPartnerCoords] = useState<{
+    latitude: number;
+    longitude: number;
+  } | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [showMap, setShowMap] = useState(false);
+  const [trackingActive, setTrackingActive] = useState(false);
+
+  // Track whether component is mounted to prevent state updates after unmount
+  const isMounted = useRef(true);
+
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
+
+  // Fetch order data
+  useEffect(() => {
+    const fetchOrder = async () => {
+      try {
+        const data = await getPartnerOrderById(orderId);
+        if (isMounted.current) setOrderData(data);
+      } catch (err) {
+        console.error("Failed to fetch order", err);
+        if (isMounted.current) Alert.alert("Error", "Could not load order details");
+      } finally {
+        if (isMounted.current) setLoading(false);
+      }
+    };
+    fetchOrder();
+  }, [orderId]);
+
+  // Auto-start tracking if order is already in a tracked status
+  useEffect(() => {
+    if (
+      orderData &&
+      ["on_the_way", "arrived", "collecting"].includes(orderData.status) &&
+      !isTracking()
+    ) {
+      handleStartTracking();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderData?.status]);
 
-  const rejectOrder = () => {
-    Alert.alert("Order Rejected");
-    router.back();
+  // Cleanup: stop tracking when leaving this screen
+  useEffect(() => {
+    return () => {
+      // Only stop if order is completed/cancelled — otherwise keep tracking
+      // in case the user navigates back from collection screen
+      if (
+        orderData &&
+        ["completed", "cancelled", "invoice_submitted"].includes(orderData.status)
+      ) {
+        stopTracking();
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderData?.status]);
+
+  const handleStartTracking = useCallback(async () => {
+    const success = await startTracking(Number(orderId), {
+      onLocation: (coords) => {
+        if (isMounted.current) {
+          setPartnerCoords(coords);
+        }
+      },
+      onError: (error) => {
+        if (isMounted.current) {
+          setErrorMsg(error);
+        }
+      },
+    });
+
+    if (isMounted.current) {
+      setTrackingActive(success);
+      if (success) setShowMap(true);
+    }
+  }, [orderId]);
+
+  const refreshOrder = async () => {
+    try {
+      const data = await getPartnerOrderById(orderId);
+      if (isMounted.current) setOrderData(data);
+    } catch (err) {
+      console.error("Failed to refresh order", err);
+    }
   };
 
+  // ─── Action Handlers ───────────────────────────
+
+  // Start Journey: permission → get initial location → mark on_the_way → start tracking
+  const handleStartJourney = async () => {
+    setActionLoading(true);
+    try {
+      // Request permission first
+      const granted = await requestLocationPermission();
+      if (!granted) {
+        Alert.alert("Error", "Location permission is required to start journey");
+        setActionLoading(false);
+        return;
+      }
+
+      // Get initial position and send to backend
+      const coords = await getCurrentPosition();
+      if (coords && isMounted.current) {
+        setPartnerCoords(coords);
+      }
+
+      // Mark order as on_the_way
+      await markOnTheWay(orderId);
+      await refreshOrder();
+
+      // Start continuous tracking
+      await handleStartTracking();
+    } catch (err) {
+      Alert.alert("Error", "Failed to start journey");
+    } finally {
+      if (isMounted.current) setActionLoading(false);
+    }
+  };
+
+  // Navigate: open external maps app
+  const handleNavigate = () => {
+    if (!orderData?.latitude || !orderData?.longitude) {
+      Alert.alert("Error", "Customer location not available");
+      return;
+    }
+    const url = Platform.select({
+      ios: `maps:0,0?q=${orderData.latitude},${orderData.longitude}`,
+      android: `geo:0,0?q=${orderData.latitude},${orderData.longitude}`,
+      default: `https://www.google.com/maps/dir/?api=1&destination=${orderData.latitude},${orderData.longitude}`,
+    });
+    if (url) Linking.openURL(url);
+  };
+
+  // Mark Arrived
+  const handleMarkArrived = async () => {
+    setActionLoading(true);
+    try {
+      await markArrived(orderId);
+      await refreshOrder();
+    } catch (err) {
+      Alert.alert("Error", "Failed to mark arrived");
+    } finally {
+      if (isMounted.current) setActionLoading(false);
+    }
+  };
+
+  // Complete Order: stop tracking → go to collection
+  const handleCompleteOrder = async () => {
+    try {
+      await startCollection(orderId);
+      // Stop tracking — collection doesn't need it
+      stopTracking();
+      if (isMounted.current) setTrackingActive(false);
+      router.push({ pathname: "/collection", params: { orderId } } as any);
+    } catch (err) {
+      Alert.alert("Error", "Failed to start collection");
+    }
+  };
+
+  // ─── Render ────────────────────────────────────
+
+  if (loading) {
+    return (
+      <View style={[styles.container, { justifyContent: "center", alignItems: "center" }]}>
+        <ActivityIndicator size="large" color={Colors.light.primary} />
+      </View>
+    );
+  }
+
+  if (!orderData) {
+    return (
+      <View style={[styles.container, { justifyContent: "center", alignItems: "center" }]}>
+        <Text style={{ color: Colors.light.gray }}>Order not found</Text>
+      </View>
+    );
+  }
+
+  const status = orderData.status || "assigned";
+  const stepIndex = getStepIndex(status);
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.heading}>Order ORD001</Text>
+    <ScrollView style={styles.container}>
+      {/* Header */}
+      <View style={styles.headerRow}>
+        <TouchableOpacity onPress={() => router.back()}>
+          <Text style={styles.backBtn}>← Back</Text>
+        </TouchableOpacity>
+        <Text style={styles.heading}>
+          Order #{String(orderData.order_id).slice(-4)}
+        </Text>
+        {trackingActive && (
+          <View style={styles.trackingBadge}>
+            <View style={styles.trackingDot} />
+            <Text style={styles.trackingText}>Live</Text>
+          </View>
+        )}
+      </View>
 
       {/* STATUS STEPS */}
       <View style={styles.steps}>
-        {["Assigned", "On The Way", "Arrived", "Collection", "Invoice"].map(
+        {["Assigned", "On Way", "Arrived", "Collecting", "Done"].map(
           (s, i) => (
             <View key={i} style={styles.stepItem}>
               <View
                 style={[
                   styles.stepCircle,
-                  i <= getStepIndex(status) && styles.stepActive,
+                  i <= stepIndex && styles.stepActive,
                 ]}
               >
-                <Text style={styles.stepNumber}>{i + 1}</Text>
+                <Text
+                  style={[
+                    styles.stepNumber,
+                    i <= stepIndex && { color: "#fff" },
+                  ]}
+                >
+                  {i + 1}
+                </Text>
               </View>
               <Text style={styles.stepLabel}>{s}</Text>
             </View>
@@ -69,62 +267,189 @@ export default function OrderDetails() {
         )}
       </View>
 
-      {/* PICKUP DETAILS */}
+      {/* ORDER INFO CARD */}
       <View style={styles.card}>
-        <Text style={styles.title}>Pickup Details</Text>
-        <Text style={styles.bold}>Andheri West</Text>
-        <Text style={styles.gray}>Landmark: Near Metro Station</Text>
-        <Text style={styles.bold}>Amit Shah</Text>
-        <Text style={styles.gray}>+91 91234 56789</Text>
+        <Text style={styles.cardSectionTitle}>Order Details</Text>
+
+        <View style={styles.infoRow}>
+          <Text style={styles.infoLabel}>Customer</Text>
+          <Text style={styles.infoValue}>
+            {orderData.customer_name || "N/A"}
+          </Text>
+        </View>
+
+        <View style={styles.infoRow}>
+          <Text style={styles.infoLabel}>Phone</Text>
+          <Text style={styles.infoValue}>{orderData.phone || "N/A"}</Text>
+        </View>
+
+        <View style={styles.infoRow}>
+          <Text style={styles.infoLabel}>Address</Text>
+          <Text style={styles.infoValue}>
+            {orderData.address_text || "Not available"}
+          </Text>
+        </View>
+
+        <View style={styles.infoRow}>
+          <Text style={styles.infoLabel}>Date</Text>
+          <Text style={styles.infoValue}>
+            {orderData.pickup_date || "Not scheduled"}
+          </Text>
+        </View>
+
+        <View style={styles.infoRow}>
+          <Text style={styles.infoLabel}>Time Slot</Text>
+          <Text style={styles.infoValue}>
+            {orderData.time_slot || "Flexible"}
+          </Text>
+        </View>
+
+        <View style={styles.infoRow}>
+          <Text style={styles.infoLabel}>Scrap Types</Text>
+          <Text style={styles.infoValue}>
+            {orderData.scrap_types?.join(", ") || "Mixed"}
+          </Text>
+        </View>
+
+        <View style={styles.infoRow}>
+          <Text style={styles.infoLabel}>Status</Text>
+          <View style={[styles.statusBadge, getStatusColor(status)]}>
+            <Text style={styles.statusBadgeText}>{formatStatus(status)}</Text>
+          </View>
+        </View>
       </View>
 
-      {/* ACTION BUTTON */}
-      {status !== "done" && (
-        <TouchableOpacity style={styles.primaryBtn} onPress={nextStep}>
-          <Text style={styles.primaryText}>{getButtonText(status)}</Text>
-        </TouchableOpacity>
-      )}
+      {/* MAP — shows when tracking is active */}
+      {showMap &&
+        ["on_the_way", "arrived", "collecting"].includes(status) && (
+          <View style={styles.mapContainer}>
+            {Platform.OS === "web" ? (
+              <Text>Map not supported on web</Text>
+            ) : errorMsg ? (
+              <Text style={styles.errorText}>{errorMsg}</Text>
+            ) : partnerCoords && NativeMap ? (
+              <NativeMap
+                userLat={orderData.latitude || 19.076}
+                userLng={orderData.longitude || 72.8777}
+                partnerLat={partnerCoords.latitude}
+                partnerLng={partnerCoords.longitude}
+              />
+            ) : (
+              <View style={styles.loadingMap}>
+                <ActivityIndicator size="small" color={Colors.light.primary} />
+                <Text style={styles.gray}>Acquiring location...</Text>
+              </View>
+            )}
+          </View>
+        )}
 
-      <TouchableOpacity style={styles.secondaryBtn} onPress={rejectOrder}>
-        <Text>Reject Order</Text>
-      </TouchableOpacity>
-    </View>
+      {/* ACTION BUTTONS */}
+      <View style={styles.actionsContainer}>
+        {status === "assigned" && (
+          <TouchableOpacity
+            style={styles.primaryBtn}
+            onPress={handleStartJourney}
+            disabled={actionLoading}
+          >
+            {actionLoading ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={styles.primaryText}>🚀 Start Journey</Text>
+            )}
+          </TouchableOpacity>
+        )}
+
+        {status === "on_the_way" && (
+          <>
+            <TouchableOpacity
+              style={styles.navigateBtn}
+              onPress={handleNavigate}
+            >
+              <Text style={styles.navigateBtnText}>🗺️ Navigate</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.primaryBtn}
+              onPress={handleMarkArrived}
+              disabled={actionLoading}
+            >
+              {actionLoading ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <Text style={styles.primaryText}>📍 Mark Arrived</Text>
+              )}
+            </TouchableOpacity>
+          </>
+        )}
+
+        {status === "arrived" && (
+          <TouchableOpacity
+            style={styles.primaryBtn}
+            onPress={handleCompleteOrder}
+          >
+            <Text style={styles.primaryText}>✅ Complete Order</Text>
+          </TouchableOpacity>
+        )}
+
+        {status === "collecting" && (
+          <TouchableOpacity
+            style={styles.primaryBtn}
+            onPress={() =>
+              router.push({
+                pathname: "/collection",
+                params: { orderId },
+              } as any)
+            }
+          >
+            <Text style={styles.primaryText}>📦 Continue Collection</Text>
+          </TouchableOpacity>
+        )}
+
+        {["completed", "invoice_submitted"].includes(status) && (
+          <View style={styles.completedCard}>
+            <Text style={styles.completedText}>✅ Order Completed</Text>
+            {orderData.customer_amount && (
+              <Text style={styles.completedAmount}>
+                Amount: ₹{orderData.customer_amount}
+              </Text>
+            )}
+          </View>
+        )}
+      </View>
+
+      <View style={{ height: 40 }} />
+    </ScrollView>
   );
 }
 
-const getButtonText = (status: Status) => {
-  switch (status) {
-    case "assigned":
-      return "Accept Order";
-    case "on_the_way":
-      return "Mark Arrived";
-    case "arrived":
-      return "Enter OTP";
-    case "collection":
-      return "Proceed to Collection";
-    case "invoice":
-      return "Submit Invoice";
-    default:
-      return "";
-  }
+const getStepIndex = (status: string) => {
+  const map: Record<string, number> = {
+    assigned: 0,
+    on_the_way: 1,
+    arrived: 2,
+    collecting: 3,
+    invoice_submitted: 4,
+    completed: 4,
+    cancelled: -1,
+  };
+  return map[status] ?? 0;
 };
 
-const getStepIndex = (status: Status) => {
-  switch (status) {
-    case "assigned":
-      return 0;
-    case "on_the_way":
-      return 1;
-    case "arrived":
-      return 2;
-    case "collection":
-      return 3;
-    case "invoice":
-      return 4;
-    default:
-      return 5;
-  }
+const getStatusColor = (status: string) => {
+  const map: Record<string, object> = {
+    assigned: { backgroundColor: "#F59E0B" },
+    on_the_way: { backgroundColor: "#3B82F6" },
+    arrived: { backgroundColor: "#6366F1" },
+    collecting: { backgroundColor: "#8B5CF6" },
+    invoice_submitted: { backgroundColor: "#10B981" },
+    completed: { backgroundColor: "#059669" },
+    cancelled: { backgroundColor: "#EF4444" },
+  };
+  return map[status] || { backgroundColor: "#9CA3AF" };
 };
+
+const formatStatus = (status: string) =>
+  status.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
 const styles = StyleSheet.create({
   container: {
@@ -132,41 +457,51 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.light.background,
     padding: 16,
   },
-  heading: { fontSize: 20, fontWeight: "700", marginBottom: 10 },
-  card: {
-    backgroundColor: "#fff",
-    padding: 16,
-    borderRadius: 12,
-    marginVertical: 12,
-  },
-  title: { fontWeight: "600", marginBottom: 6 },
-  bold: { fontWeight: "600" },
-  gray: { color: Colors.light.gray },
-
-  primaryBtn: {
-    backgroundColor: Colors.light.primary,
-    padding: 14,
-    borderRadius: 12,
+  headerRow: {
+    flexDirection: "row",
     alignItems: "center",
-    marginTop: 10,
+    marginBottom: 12,
+    gap: 12,
   },
-  primaryText: { color: "#fff", fontWeight: "600" },
+  backBtn: {
+    color: Colors.light.primary,
+    fontSize: 16,
+    fontWeight: "600",
+  },
+  heading: { fontSize: 20, fontWeight: "700", flex: 1 },
 
-  secondaryBtn: {
-    padding: 14,
+  // Live tracking badge
+  trackingBadge: {
+    flexDirection: "row",
     alignItems: "center",
-    marginTop: 10,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    borderRadius: 12,
+    backgroundColor: "#ECFDF5",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 20,
+    gap: 5,
+  },
+  trackingDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "#10B981",
+  },
+  trackingText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#059669",
   },
 
+  // Steps
   steps: {
     flexDirection: "row",
     justifyContent: "space-between",
     marginVertical: 12,
+    backgroundColor: Colors.light.card,
+    borderRadius: 12,
+    padding: 14,
   },
-  stepItem: { alignItems: "center" },
+  stepItem: { alignItems: "center", flex: 1 },
   stepCircle: {
     width: 30,
     height: 30,
@@ -178,6 +513,103 @@ const styles = StyleSheet.create({
   stepActive: {
     backgroundColor: Colors.light.primary,
   },
-  stepNumber: { color: "#fff", fontWeight: "600" },
-  stepLabel: { fontSize: 10, marginTop: 4 },
+  stepNumber: { fontWeight: "600", fontSize: 13, color: "#9CA3AF" },
+  stepLabel: { fontSize: 10, marginTop: 4, color: Colors.light.gray },
+
+  // Card
+  card: {
+    backgroundColor: Colors.light.card,
+    padding: 16,
+    borderRadius: 14,
+    marginVertical: 8,
+  },
+  cardSectionTitle: {
+    fontWeight: "700",
+    fontSize: 16,
+    marginBottom: 12,
+  },
+  infoRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: "#F3F4F6",
+  },
+  infoLabel: {
+    color: Colors.light.gray,
+    fontSize: 14,
+  },
+  infoValue: {
+    fontWeight: "600",
+    fontSize: 14,
+    maxWidth: "60%",
+    textAlign: "right",
+  },
+  statusBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 20,
+  },
+  statusBadgeText: {
+    color: "#fff",
+    fontSize: 12,
+    fontWeight: "600",
+  },
+
+  // Map
+  mapContainer: {
+    height: 220,
+    borderRadius: 12,
+    overflow: "hidden",
+    marginVertical: 8,
+    backgroundColor: "#eee",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  loadingMap: {
+    alignItems: "center",
+    gap: 8,
+  },
+  gray: { color: Colors.light.gray },
+  errorText: { color: "red", padding: 10 },
+
+  // Actions
+  actionsContainer: {
+    marginTop: 8,
+    gap: 10,
+  },
+  primaryBtn: {
+    backgroundColor: Colors.light.primary,
+    padding: 16,
+    borderRadius: 12,
+    alignItems: "center",
+  },
+  primaryText: { color: "#fff", fontWeight: "700", fontSize: 16 },
+
+  navigateBtn: {
+    backgroundColor: "#3B82F6",
+    padding: 16,
+    borderRadius: 12,
+    alignItems: "center",
+  },
+  navigateBtnText: { color: "#fff", fontWeight: "700", fontSize: 16 },
+
+  completedCard: {
+    backgroundColor: "#ECFDF5",
+    borderRadius: 12,
+    padding: 20,
+    alignItems: "center",
+  },
+  completedText: {
+    fontSize: 18,
+    fontWeight: "700",
+    color: "#059669",
+  },
+  completedAmount: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: "#374151",
+    marginTop: 6,
+  },
 });

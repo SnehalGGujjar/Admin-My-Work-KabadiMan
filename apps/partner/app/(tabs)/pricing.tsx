@@ -1,101 +1,223 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  Modal,
   TextInput,
-  Keyboard,
+  Alert,
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
 } from "react-native";
 import { Colors } from "../../constants/theme";
+import { fetchPrices, submitPriceUpdate } from "../../services/pricingService";
 
-const categories = [
-  { key: "newspaper", label: "Newspaper", icon: "📰" },
-  { key: "cardboard", label: "Cardboard", icon: "📦" },
-  { key: "plastic", label: "Plastic", icon: "♻️" },
-  { key: "metal", label: "Metal", icon: "🔩" },
-  { key: "glass", label: "Glass", icon: "🍾" },
-];
+type PriceItem = {
+  id: number;
+  name: string;
+  price_per_kg: number;
+};
+
+type Category = {
+  category: string;
+  category_id: number;
+  items: PriceItem[];
+};
 
 export default function PricingScreen() {
-  const [prices, setPrices] = useState({
-    newspaper: 10,
-    cardboard: 8,
-    plastic: 6,
-    metal: 20,
-    glass: 5,
-  });
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [editedPrices, setEditedPrices] = useState<Record<number, number>>({});
+  const [expandedCategory, setExpandedCategory] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
 
-  const [selected, setSelected] = useState<string | null>(null);
-  const [tempPrice, setTempPrice] = useState("");
+  useEffect(() => {
+    loadPrices();
+  }, []);
 
-  const openEdit = (key: string) => {
-    setSelected(key);
-    setTempPrice(String(prices[key as keyof typeof prices]));
-  };
-
-  const savePrice = () => {
-    if (selected) {
-      setPrices({ ...prices, [selected]: Number(tempPrice) });
-      setSelected(null); // closes modal
-      Keyboard.dismiss();
+  const loadPrices = async () => {
+    try {
+      const data = await fetchPrices();
+      setCategories(data || []);
+      // Initialize edited prices with current values
+      const initial: Record<number, number> = {};
+      (data || []).forEach((cat: Category) => {
+        cat.items.forEach((item: PriceItem) => {
+          initial[item.id] = item.price_per_kg;
+        });
+      });
+      setEditedPrices(initial);
+    } catch (error) {
+      console.error("Failed to load prices:", error);
+    } finally {
+      setLoading(false);
     }
   };
 
+  const updatePrice = (itemId: number, value: string) => {
+    const numValue = parseFloat(value) || 0;
+    setEditedPrices((prev) => ({ ...prev, [itemId]: numValue }));
+  };
+
+  const hasChanges = (): boolean => {
+    for (const cat of categories) {
+      for (const item of cat.items) {
+        if (editedPrices[item.id] !== item.price_per_kg) return true;
+      }
+    }
+    return false;
+  };
+
+  const handleSubmit = async () => {
+    if (!hasChanges()) {
+      Alert.alert("No Changes", "No prices have been modified.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const updatedPrices: { id: number; name: string; price_per_kg: number }[] = [];
+
+      for (const cat of categories) {
+        for (const item of cat.items) {
+          if (editedPrices[item.id] !== item.price_per_kg) {
+            updatedPrices.push({
+              id: item.id,
+              name: item.name,
+              price_per_kg: editedPrices[item.id],
+            });
+          }
+        }
+      }
+
+      await submitPriceUpdate(updatedPrices);
+      Alert.alert("Success", "Price update request submitted for admin approval.");
+    } catch (error) {
+      Alert.alert("Error", "Failed to submit price changes.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const toggleCategory = (categoryName: string) => {
+    setExpandedCategory((prev) =>
+      prev === categoryName ? null : categoryName
+    );
+  };
+
+  const getCategoryIcon = (name: string): string => {
+    const map: Record<string, string> = {
+      Paper: "📰",
+      Plastic: "♻️",
+      Metal: "🔩",
+      Glass: "🍾",
+      "E-waste": "💻",
+      Cardboard: "📦",
+      Rubber: "🛞",
+      Textile: "👕",
+    };
+    return map[name] || "📦";
+  };
+
+  if (loading) {
+    return (
+      <View style={[styles.container, { justifyContent: "center", alignItems: "center" }]}>
+        <ActivityIndicator size="large" color={Colors.light.primary} />
+      </View>
+    );
+  }
+
   return (
-    <View style={{ flex: 1 }}>
-      {/* MAIN CONTENT */}
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
       <ScrollView style={styles.container}>
-        <Text style={styles.header}>Your Scrap Rates</Text>
+        <Text style={styles.header}>Scrap Rates</Text>
+        <Text style={styles.subheader}>
+          Edit prices and submit for admin approval
+        </Text>
 
-        {categories.map((item) => (
-          <TouchableOpacity
-            key={item.key}
-            style={styles.card}
-            onPress={() => openEdit(item.key)}
-          >
-            <Text style={styles.icon}>{item.icon}</Text>
-
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>{item.label}</Text>
-              <Text style={styles.price}>
-                ₹{prices[item.key as keyof typeof prices]} / kg
-              </Text>
-            </View>
-
-            <Text style={styles.edit}>Edit</Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
-
-      {/* ✅ MODAL OUTSIDE SCROLLVIEW — FIXES POSITION BUG */}
-      <Modal visible={!!selected} transparent animationType="fade">
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={styles.modalBg}
-        >
-          <View style={styles.modal}>
-            <Text style={styles.modalTitle}>Update Price</Text>
-
-            <TextInput
-              keyboardType="numeric"
-              value={tempPrice}
-              onChangeText={setTempPrice}
-              style={styles.input}
-              placeholder="Enter price"
-            />
-
-            <TouchableOpacity style={styles.saveBtn} onPress={savePrice}>
-              <Text style={styles.saveText}>Save</Text>
-            </TouchableOpacity>
+        {categories.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyText}>No pricing data available</Text>
+            <Text style={styles.emptySubtext}>
+              Contact admin to set up scrap categories
+            </Text>
           </View>
-        </KeyboardAvoidingView>
-      </Modal>
-    </View>
+        ) : (
+          categories.map((cat) => (
+            <View key={cat.category_id} style={styles.categoryCard}>
+              {/* Category Header */}
+              <TouchableOpacity
+                style={styles.categoryHeader}
+                onPress={() => toggleCategory(cat.category)}
+              >
+                <View style={styles.categoryLeft}>
+                  <Text style={styles.categoryIcon}>
+                    {getCategoryIcon(cat.category)}
+                  </Text>
+                  <Text style={styles.categoryName}>{cat.category}</Text>
+                  <Text style={styles.itemCount}>
+                    ({cat.items.length} items)
+                  </Text>
+                </View>
+                <Text style={styles.expandIcon}>
+                  {expandedCategory === cat.category ? "▼" : "▶"}
+                </Text>
+              </TouchableOpacity>
+
+              {/* Items (expanded) */}
+              {expandedCategory === cat.category &&
+                cat.items.map((item) => (
+                  <View key={item.id} style={styles.itemRow}>
+                    <Text style={styles.itemName}>{item.name}</Text>
+
+                    <View style={styles.priceInputContainer}>
+                      <Text style={styles.rupeeSign}>₹</Text>
+                      <TextInput
+                        style={[
+                          styles.priceInput,
+                          editedPrices[item.id] !== item.price_per_kg &&
+                            styles.priceInputModified,
+                        ]}
+                        keyboardType="numeric"
+                        value={String(editedPrices[item.id] ?? item.price_per_kg)}
+                        onChangeText={(val) => updatePrice(item.id, val)}
+                      />
+                      <Text style={styles.unitText}>/kg</Text>
+                    </View>
+                  </View>
+                ))}
+            </View>
+          ))
+        )}
+
+        {/* Submit Button */}
+        {categories.length > 0 && (
+          <TouchableOpacity
+            style={[
+              styles.submitBtn,
+              !hasChanges() && styles.submitBtnDisabled,
+            ]}
+            onPress={handleSubmit}
+            disabled={submitting || !hasChanges()}
+          >
+            {submitting ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={styles.submitBtnText}>
+                📤 Submit Price Changes
+              </Text>
+            )}
+          </TouchableOpacity>
+        )}
+
+        <View style={{ height: 30 }} />
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -108,68 +230,129 @@ const styles = StyleSheet.create({
   header: {
     fontSize: 22,
     fontWeight: "bold",
-    marginBottom: 20,
     color: Colors.light.text,
   },
-  card: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: Colors.light.card,
-    padding: 18,
-    borderRadius: 14,
-    marginBottom: 14,
-  },
-  icon: {
-    fontSize: 34,
-    marginRight: 16,
-  },
-  label: {
-    fontSize: 16,
-    fontWeight: "600",
-  },
-  price: {
-    fontSize: 18,
-    fontWeight: "bold",
-    color: Colors.light.primary,
-  },
-  edit: {
-    color: Colors.light.primary,
-    fontWeight: "600",
+  subheader: {
+    fontSize: 14,
+    color: Colors.light.gray,
+    marginBottom: 20,
+    marginTop: 4,
   },
 
-  /* MODAL */
-  modalBg: {
+  // Category Card
+  categoryCard: {
+    backgroundColor: Colors.light.card,
+    borderRadius: 14,
+    marginBottom: 12,
+    overflow: "hidden",
+  },
+  categoryHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: 16,
+  },
+  categoryLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  categoryIcon: {
+    fontSize: 24,
+  },
+  categoryName: {
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  itemCount: {
+    fontSize: 13,
+    color: Colors.light.gray,
+  },
+  expandIcon: {
+    fontSize: 14,
+    color: Colors.light.gray,
+  },
+
+  // Item Row
+  itemRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderTopColor: "#F3F4F6",
+  },
+  itemName: {
+    fontSize: 15,
+    fontWeight: "500",
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.4)",
-    justifyContent: "center",
+  },
+  priceInputContainer: {
+    flexDirection: "row",
     alignItems: "center",
-  },
-  modal: {
-    backgroundColor: "#fff",
-    padding: 20,
-    borderRadius: 16,
-    width: "80%",
-  },
-  modalTitle: {
-    fontSize: 18,
-    marginBottom: 10,
-    fontWeight: "bold",
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: "#ddd",
+    backgroundColor: "#F9FAFB",
     borderRadius: 8,
-    padding: 10,
-    marginBottom: 15,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    paddingHorizontal: 8,
   },
-  saveBtn: {
+  rupeeSign: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: Colors.light.primary,
+    marginRight: 2,
+  },
+  priceInput: {
+    fontSize: 16,
+    fontWeight: "600",
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    minWidth: 50,
+    textAlign: "center",
+  },
+  priceInputModified: {
+    color: Colors.light.primary,
+    backgroundColor: "#ECFDF5",
+  },
+  unitText: {
+    fontSize: 13,
+    color: Colors.light.gray,
+    marginLeft: 2,
+  },
+
+  // Submit
+  submitBtn: {
     backgroundColor: Colors.light.primary,
-    padding: 12,
-    borderRadius: 10,
+    padding: 16,
+    borderRadius: 12,
+    alignItems: "center",
+    marginTop: 12,
+  },
+  submitBtnDisabled: {
+    opacity: 0.5,
+  },
+  submitBtnText: {
+    color: "#fff",
+    fontWeight: "700",
+    fontSize: 16,
+  },
+
+  // Empty
+  emptyCard: {
+    backgroundColor: Colors.light.card,
+    borderRadius: 14,
+    padding: 30,
     alignItems: "center",
   },
-  saveText: {
-    color: "#fff",
-    fontWeight: "bold",
+  emptyText: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: Colors.light.gray,
+  },
+  emptySubtext: {
+    fontSize: 13,
+    color: "#9CA3AF",
+    marginTop: 4,
   },
 });
