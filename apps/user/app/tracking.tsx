@@ -15,6 +15,29 @@ import { theme } from '../utils/theme';
 import NativeMap from '../components/NativeMap';
 
 const POLL_INTERVAL_MS = 5000; // 5 seconds
+const POLL_INTERVAL_FAST_MS = 3000; // 3 seconds for on_the_way status
+const POLL_INTERVAL_SLOW_MS = 10000; // 10 seconds for other statuses
+
+/*
+ * WEBSOCKET TODO (for future implementation):
+ * 
+ * Instead of polling, use WebSocket for real-time updates:
+ * 
+ * 1. Backend: Add Django Channels with Redis
+ *    - Consumer: OrderTrackingConsumer
+ *    - Channel: order_{order_id}_tracking
+ * 
+ * 2. Frontend: Use expo-websocket or native WebSocket
+ *    - Connect on screen mount
+ *    - Listen for: { type: 'location_update', data: {...} }
+ *    - Listen for: { type: 'status_change', data: { status: 'on_the_way' } }
+ * 
+ * 3. Partner App: Emit location updates via WebSocket
+ *    - onLocationUpdate -> send WebSocket message
+ *    - Backend broadcasts to subscribed user
+ * 
+ * 4. Stop polling entirely when WebSocket is active
+ */
 
 export default function TrackingScreen() {
     const { orderId } = useLocalSearchParams<{ orderId: string }>();
@@ -30,14 +53,13 @@ export default function TrackingScreen() {
         return () => { isMounted.current = false; };
     }, []);
 
-    // Poll tracking API every 5 seconds
+    // Poll tracking API - optimized polling intervals based on status
     useEffect(() => {
         let intervalId: any;
 
         const fetchTracking = async () => {
             try {
                 if (!orderId) {
-                    // No orderId — try to get latest order
                     const orders = await orderService.getOrders();
                     const latest = Array.isArray(orders) ? orders[0] : orders;
                     if (!latest) {
@@ -47,7 +69,6 @@ export default function TrackingScreen() {
                         }
                         return;
                     }
-                    // Use the latest order for tracking
                     const tracking = await orderService.getTracking(latest.order_id || latest.id);
                     if (isMounted.current && tracking) {
                         setTrackingData(tracking);
@@ -75,12 +96,21 @@ export default function TrackingScreen() {
         };
 
         fetchTracking();
+
+        // Dynamic polling interval based on current order status
+        // Faster polling when partner is on the way
+        const getPollInterval = () => {
+            if (orderStatus === 'on_the_way') return POLL_INTERVAL_FAST_MS;
+            if (orderStatus === 'arrived' || orderStatus === 'assigned') return POLL_INTERVAL_MS;
+            return POLL_INTERVAL_SLOW_MS; // Slow polling for other statuses
+        };
+
         intervalId = setInterval(fetchTracking, POLL_INTERVAL_MS);
 
         return () => {
             if (intervalId) clearInterval(intervalId);
         };
-    }, [orderId]);
+    }, [orderId, orderStatus]);
 
     const isTrackable = orderStatus === 'on_the_way' || orderStatus === 'arrived';
     const hasPartnerLocation = trackingData?.partner_latitude != null && trackingData?.partner_longitude != null;

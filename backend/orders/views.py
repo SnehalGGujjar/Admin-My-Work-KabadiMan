@@ -1,17 +1,33 @@
+import logging
+import random
+import json
+from decimal import Decimal
+
+from django.db import transaction
 from django.shortcuts import render
-from locations import models
+from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from django.utils import timezone
-from .models import Order, OrderItem
-from wallet.models import PartnerWallet, WalletTransaction
+
+from .models import Order, OrderItem, OrderStatusHistory
+from .state_machine import is_valid_transition, can_reject, validate_coordinates
 from accounts.models import Customer
-from partners.models import Partner
 from locations.models import CustomerAddress
-from decimal import Decimal
-import random
-import json
+from partners.models import Partner
+from wallet.models import PartnerWallet, WalletTransaction
+
+logger = logging.getLogger(__name__)
+
+
+def log_order_event(order_id, action, partner_id=None, details=None):
+    """Log order lifecycle events for debugging."""
+    msg = f"[ORDER {order_id}] {action}"
+    if partner_id:
+        msg += f" | Partner: {partner_id}"
+    if details:
+        msg += f" | {details}"
+    logger.info(msg)
 
 
 # 1️⃣ CREATE ORDER
@@ -19,8 +35,12 @@ import json
 @permission_classes([IsAuthenticated])
 def create_order(request):
     data = request.data
+    log_order_event(
+        "NEW", "CREATE_ORDER_ATTEMPT", details=f"User: {request.user.username}"
+    )
 
     if not data.get("customer_name") or not data.get("phone"):
+        log_order_event("NEW", "CREATE_ORDER_FAILED", details="Missing required fields")
         return Response({"error": "Missing fields"}, status=400)
 
     scrap_items_raw = data.get("scrap_items")
@@ -30,7 +50,6 @@ def create_order(request):
         except:
             scrap_items = []
     else:
-        # Fallback for old endpoints sending scrap_types list of strings
         scrap_types = data.get("scrap_types")
         scrap_items = []
         if scrap_types:
@@ -42,20 +61,18 @@ def create_order(request):
                 pass
 
     image = request.FILES.get("image")
-
     customer = Customer.objects.filter(phone=request.user.username).first()
-
-    # Link Customer Address & calculate coordinates
-    address_obj = None
-    flat_no = data.get("flat_no", "")
-    street = data.get("street", "")
-    landmark = data.get("landmark", "")
-    address_text = f"{flat_no}, {street}, {landmark}".strip(", ")
 
     lat_str = data.get("latitude")
     lng_str = data.get("longitude")
     latitude = float(lat_str) if lat_str else None
     longitude = float(lng_str) if lng_str else None
+
+    address_obj = None
+    flat_no = data.get("flat_no", "")
+    street = data.get("street", "")
+    landmark = data.get("landmark", "")
+    address_text = f"{flat_no}, {street}, {landmark}".strip(", ")
 
     if customer:
         if flat_no and street:
@@ -70,7 +87,6 @@ def create_order(request):
                 },
             )
         else:
-            # Auto-fetch default address if no address fields provided
             address_obj = CustomerAddress.objects.filter(
                 customer=customer, is_default=True
             ).first()
@@ -101,7 +117,6 @@ def create_order(request):
     order.longitude = longitude
     order.save()
 
-    # Create OrderItems dynamically
     for item in scrap_items:
         OrderItem.objects.create(
             order=order,
@@ -110,6 +125,8 @@ def create_order(request):
             price_per_kg=0.0,
             total_price=0.0,
         )
+
+    log_order_event(order.order_id, "ORDER_CREATED", details=f"Status: pending")
 
     return Response(
         {
@@ -123,32 +140,69 @@ def create_order(request):
     )
 
 
-# 2️⃣ ASSIGN PARTNER
+# 2️⃣ ASSIGN PARTNER (ATOMIC - CONCURRENT SAFE)
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def assign_partner(request, order_id):
-    try:
-        order = Order.objects.get(order_id=order_id)
+    log_order_event(
+        order_id, "ASSIGN_ATTEMPT", details=f"User: {request.user.username}"
+    )
 
-    except Order.DoesNotExist:
-        return Response({"error": "Order not found"})
-
-    # Usually a partner would self-assign, so we identify partner from request.user
     partner = Partner.objects.filter(phone=request.user.username).first()
     if not partner:
-        # Fallback to request data if used by admin panel
-        partner_id = request.data.get("partner_id")
-        if not partner_id:
-            return Response({"error": "partner_id required"})
-        order.assigned_partner_id = partner_id
-    else:
-        order.assigned_partner = partner
+        return Response({"error": "Partner not found"}, status=404)
 
-    order.assigned_at = timezone.now()
-    order.status = "assigned"
-    order.save()
+    try:
+        with transaction.atomic():
+            order = Order.objects.select_for_update().get(order_id=order_id)
 
-    return Response({"message": "Partner assigned"})
+            if order.status != "pending":
+                log_order_event(
+                    order_id,
+                    "ASSIGN_FAILED",
+                    partner_id=partner.id,
+                    details=f"Invalid state: {order.status}",
+                )
+                return Response(
+                    {"error": f"Order is not pending. Current status: {order.status}"},
+                    status=400,
+                )
+
+            if order.assigned_partner is not None:
+                if order.assigned_partner_id == partner.id:
+                    log_order_event(
+                        order_id,
+                        "ASSIGN_FAILED",
+                        partner_id=partner.id,
+                        details="Already assigned to this partner",
+                    )
+                    return Response({"error": "Already assigned to you"}, status=400)
+                log_order_event(
+                    order_id,
+                    "ASSIGN_FAILED",
+                    partner_id=partner.id,
+                    details="Already assigned to another partner",
+                )
+                return Response(
+                    {"error": "Order already assigned to another partner"}, status=400
+                )
+
+            order.assigned_partner = partner
+            order.assigned_at = timezone.now()
+            order.status = "assigned"
+            order.save()
+
+            log_order_event(
+                order_id,
+                "ASSIGNED",
+                partner_id=partner.id,
+                details="Order assigned successfully",
+            )
+
+            return Response({"message": "Partner assigned", "order_id": order.order_id})
+
+    except Order.DoesNotExist:
+        return Response({"error": "Order not found"}, status=404)
 
 
 # 3️⃣ ON THE WAY
@@ -158,11 +212,32 @@ def on_the_way(request, order_id):
     try:
         order = Order.objects.get(order_id=order_id)
     except Order.DoesNotExist:
-        return Response({"error": "Order not found"})
+        return Response({"error": "Order not found"}, status=404)
+
+    partner = Partner.objects.filter(phone=request.user.username).first()
+    if partner and order.assigned_partner_id != partner.id:
+        log_order_event(
+            order_id, "ON_THE_WAY_FAILED", partner_id=partner.id, details="Unauthorized"
+        )
+        return Response({"error": "Unauthorized"}, status=403)
+
+    if order.status != "assigned":
+        log_order_event(
+            order_id,
+            "ON_THE_WAY_FAILED",
+            partner_id=partner.id if partner else None,
+            details=f"Invalid state: {order.status}",
+        )
+        return Response(
+            {"error": f"Cannot start journey. Current status: {order.status}"},
+            status=400,
+        )
 
     order.status = "on_the_way"
     order.on_the_way_at = timezone.now()
     order.save()
+
+    log_order_event(order_id, "ON_THE_WAY", partner_id=partner.id if partner else None)
 
     return Response({"message": "On the way updated"})
 
@@ -174,7 +249,32 @@ def arrived(request, order_id):
     try:
         order = Order.objects.get(order_id=order_id)
     except Order.DoesNotExist:
-        return Response({"error": "Order not found"})
+        return Response({"error": "Order not found"}, status=404)
+
+    partner = Partner.objects.filter(phone=request.user.username).first()
+    if partner and order.assigned_partner_id != partner.id:
+        log_order_event(
+            order_id, "ARRIVED_FAILED", partner_id=partner.id, details="Unauthorized"
+        )
+        return Response({"error": "Unauthorized"}, status=403)
+
+    if order.status != "on_the_way":
+        log_order_event(
+            order_id,
+            "ARRIVED_FAILED",
+            partner_id=partner.id if partner else None,
+            details=f"Invalid state: {order.status}",
+        )
+        return Response(
+            {"error": f"Cannot mark arrived. Current status: {order.status}"},
+            status=400,
+        )
+
+    if order.latitude is None or order.longitude is None:
+        log_order_event(
+            order_id, "ARRIVED_FAILED", details="Missing customer coordinates"
+        )
+        return Response({"error": "Customer coordinates not available"}, status=400)
 
     otp = str(random.randint(1000, 9999))
 
@@ -184,7 +284,14 @@ def arrived(request, order_id):
     order.otp_created_at = timezone.now()
     order.save()
 
-    return Response({"otp": otp})
+    log_order_event(
+        order_id,
+        "ARRIVED",
+        partner_id=partner.id if partner else None,
+        details=f"OTP: {otp}",
+    )
+
+    return Response({"otp": otp, "message": "Arrived and OTP generated"})
 
 
 # 5️⃣ OTP VERIFY
@@ -194,17 +301,21 @@ def verify_otp(request, order_id):
     try:
         order = Order.objects.get(order_id=order_id)
     except Order.DoesNotExist:
-        return Response({"error": "Order not found"})
+        return Response({"error": "Order not found"}, status=404)
 
     if order.otp_verified:
         return Response({"message": "Already verified"})
 
-    if order.otp == request.data.get("otp"):
-        order.otp_verified = True
-        order.save()
-        return Response({"message": "OTP verified"})
+    if order.otp != request.data.get("otp"):
+        log_order_event(order_id, "OTP_FAILED", details="Invalid OTP")
+        return Response({"error": "Invalid OTP"}, status=400)
 
-    return Response({"error": "Invalid OTP"})
+    order.otp_verified = True
+    order.save()
+
+    log_order_event(order_id, "OTP_VERIFIED")
+
+    return Response({"message": "OTP verified"})
 
 
 # 6️⃣ START COLLECTION
@@ -214,14 +325,41 @@ def start_collection(request, order_id):
     try:
         order = Order.objects.get(order_id=order_id)
     except Order.DoesNotExist:
-        return Response({"error": "Order not found"})
+        return Response({"error": "Order not found"}, status=404)
+
+    partner = Partner.objects.filter(phone=request.user.username).first()
+    if partner and order.assigned_partner_id != partner.id:
+        log_order_event(
+            order_id,
+            "COLLECT_START_FAILED",
+            partner_id=partner.id,
+            details="Unauthorized",
+        )
+        return Response({"error": "Unauthorized"}, status=403)
+
+    if order.status != "arrived":
+        log_order_event(
+            order_id,
+            "COLLECT_START_FAILED",
+            partner_id=partner.id if partner else None,
+            details=f"Invalid state: {order.status}",
+        )
+        return Response(
+            {"error": f"Cannot start collection. Current status: {order.status}"},
+            status=400,
+        )
 
     if not order.otp_verified:
-        return Response({"error": "OTP not verified"})
+        log_order_event(order_id, "COLLECT_START_FAILED", details="OTP not verified")
+        return Response({"error": "OTP not verified"}, status=400)
 
     order.status = "collecting"
     order.collection_started_at = timezone.now()
     order.save()
+
+    log_order_event(
+        order_id, "COLLECTING_STARTED", partner_id=partner.id if partner else None
+    )
 
     return Response({"message": "Collection started"})
 
@@ -235,9 +373,31 @@ def submit_invoice(request, order_id):
     try:
         order = Order.objects.get(order_id=order_id)
     except Order.DoesNotExist:
-        return Response({"error": "Order not found"})
+        return Response({"error": "Order not found"}, status=404)
+
+    partner = Partner.objects.filter(phone=request.user.username).first()
+    if partner and order.assigned_partner_id != partner.id:
+        log_order_event(
+            order_id, "INVOICE_FAILED", partner_id=partner.id, details="Unauthorized"
+        )
+        return Response({"error": "Unauthorized"}, status=403)
+
+    if order.status != "collecting":
+        log_order_event(
+            order_id,
+            "INVOICE_FAILED",
+            partner_id=partner.id if partner else None,
+            details=f"Invalid state: {order.status}",
+        )
+        return Response(
+            {"error": f"Cannot submit invoice. Current status: {order.status}"},
+            status=400,
+        )
 
     items_data = request.data.get("items", [])
+    if not items_data:
+        log_order_event(order_id, "INVOICE_FAILED", details="No items provided")
+        return Response({"error": "No items provided"}, status=400)
 
     total_customer_amount = 0.0
     total_partner_amount = 0.0
@@ -246,7 +406,9 @@ def submit_invoice(request, order_id):
         scrap_type = item_data.get("scrap_type")
         weight = float(item_data.get("weight", 0))
 
-        # Dynamically fetch pricing
+        if weight <= 0:
+            continue
+
         scrap_price_obj = ScrapPrice.objects.filter(
             category__name__iexact=scrap_type
         ).first()
@@ -261,7 +423,6 @@ def submit_invoice(request, order_id):
         total_customer_amount += total_cust_price
         total_partner_amount += total_partner_price
 
-        # Update or create the OrderItem
         order_item, created = OrderItem.objects.get_or_create(
             order=order,
             scrap_type=scrap_type,
@@ -282,14 +443,20 @@ def submit_invoice(request, order_id):
     order.customer_amount = total_customer_amount
     order.partner_amount = total_partner_amount
     order.commission = commission
-
     order.status = "invoice_submitted"
     order.invoice_submitted_at = timezone.now()
     order.save()
 
+    log_order_event(
+        order_id,
+        "INVOICE_SUBMITTED",
+        partner_id=partner.id if partner else None,
+        details=f"Amount: {total_customer_amount}, Commission: {commission}",
+    )
+
     return Response(
         {
-            "message": "Invoice submitted dynamically",
+            "message": "Invoice submitted",
             "customer_amount": total_customer_amount,
             "partner_amount": total_partner_amount,
             "commission": commission,
@@ -304,70 +471,146 @@ def approve_invoice(request, order_id):
     try:
         order = Order.objects.get(order_id=order_id)
     except Order.DoesNotExist:
-        return Response({"error": "Order not found"})
+        return Response({"error": "Order not found"}, status=404)
 
     if order.status != "invoice_submitted":
-        return Response({"error": "Invoice not submitted yet"})
+        log_order_event(
+            order_id, "APPROVAL_FAILED", details=f"Invalid state: {order.status}"
+        )
+        return Response({"error": "Invoice not submitted yet"}, status=400)
 
-    # WALLET LOGIC
-    wallet, created = PartnerWallet.objects.get_or_create(
-        partner_id=order.assigned_partner_id
-    )
+    if order.customer_amount is None or order.customer_amount <= 0:
+        log_order_event(
+            order_id, "APPROVAL_FAILED", details="Invalid pricing - amounts not set"
+        )
+        return Response({"error": "Invalid pricing - amounts not set"}, status=400)
 
-    commission = Decimal(order.commission or 0)
+    with transaction.atomic():
+        wallet, created = PartnerWallet.objects.get_or_create(
+            partner_id=order.assigned_partner_id
+        )
+        commission = Decimal(order.commission or 0)
 
-    wallet.balance -= commission
-    wallet.save()
+        if wallet.balance < commission:
+            log_order_event(
+                order_id,
+                "APPROVAL_FAILED",
+                details=f"Insufficient wallet balance: {wallet.balance}",
+            )
+            return Response(
+                {
+                    "error": f"Insufficient wallet balance. Required: {commission}, Available: {wallet.balance}"
+                },
+                status=400,
+            )
 
-    WalletTransaction.objects.create(
-        wallet=wallet,
-        amount=commission,
-        transaction_type="debit",
-        payment_method="commission",
-        description=f"Commission for order #{order.order_id}",
-        order=order,
-    )
+        wallet.balance -= commission
+        wallet.save()
 
-    # COMPLETE ORDER
-    order.admin_approved = True
-    order.status = "completed"
-    order.completed_at = timezone.now()
-    order.save()
+        WalletTransaction.objects.create(
+            wallet=wallet,
+            amount=commission,
+            transaction_type="debit",
+            payment_method="commission",
+            description=f"Commission for order #{order.order_id}",
+            order=order,
+        )
+
+        order.admin_approved = True
+        order.status = "completed"
+        order.completed_at = timezone.now()
+        order.save()
+
+        log_order_event(
+            order_id, "COMPLETED", details=f"Commission deducted: {commission}"
+        )
+
+        return Response(
+            {
+                "message": "Order completed",
+                "wallet_balance": wallet.balance,
+            }
+        )
+
+
+# 9️⃣ REJECT ORDER
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def reject_order(request, order_id):
+    try:
+        order = Order.objects.get(order_id=order_id)
+    except Order.DoesNotExist:
+        return Response({"error": "Order not found"}, status=404)
+
+    partner = Partner.objects.filter(phone=request.user.username).first()
+
+    if not can_reject(order.status):
+        log_order_event(
+            order_id,
+            "REJECT_FAILED",
+            partner_id=partner.id if partner else None,
+            details=f"Cannot reject from state: {order.status}",
+        )
+        return Response(
+            {
+                "error": f"Cannot reject order from '{order.status}' status. Only 'assigned' orders can be rejected."
+            },
+            status=400,
+        )
+
+    if partner and order.assigned_partner_id != partner.id:
+        log_order_event(
+            order_id, "REJECT_FAILED", partner_id=partner.id, details="Unauthorized"
+        )
+        return Response({"error": "You are not assigned to this order"}, status=403)
+
+    with transaction.atomic():
+        order = Order.objects.select_for_update().get(order_id=order_id)
+        order.status = "pending"
+        order.assigned_partner = None
+        order.assigned_at = None
+        order.on_the_way_at = None
+        order.save()
+
+        log_order_event(
+            order_id, "REJECTED", partner_id=partner.id if partner else None
+        )
 
     return Response(
-        {
-            "message": "Order completed + commission deducted",
-            "wallet_balance": wallet.balance,
-        }
+        {"message": f"Order {order_id} returned to pending", "status": "pending"}
     )
 
 
+# 🔟 UPDATE PARTNER LOCATION
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def update_partner_location(request, order_id):
     lat = request.data.get("latitude")
     lng = request.data.get("longitude")
 
+    if lat is None or lng is None:
+        return Response({"error": "Latitude and longitude required"}, status=400)
+
     try:
-        order = Order.objects.get(order_id=order_id)
+        with transaction.atomic():
+            order = Order.objects.select_for_update().get(order_id=order_id)
 
-        # Reject unauthorized users
-        if (
-            order.assigned_partner
-            and order.assigned_partner.phone != request.user.username
-        ):
-            return Response({"error": "Unauthorized user"}, status=403)
+            if (
+                order.assigned_partner
+                and order.assigned_partner.phone != request.user.username
+            ):
+                return Response({"error": "Unauthorized user"}, status=403)
 
-        order.partner_latitude = lat
-        order.partner_longitude = lng
-        order.save()
+            order.partner_latitude = float(lat)
+            order.partner_longitude = float(lng)
+            order.save()
 
-        return Response({"status": "location updated"})
+            return Response({"status": "location updated"})
     except Order.DoesNotExist:
         return Response({"error": "Order not found"}, status=404)
 
 
-# TRACKING API — returns both user and partner coordinates
+# 1️⃣1️⃣ GET TRACKING
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def get_tracking(request, order_id):
@@ -376,7 +619,6 @@ def get_tracking(request, order_id):
     except Order.DoesNotExist:
         return Response({"error": "Order not found"}, status=404)
 
-    # Get user coordinates from order or linked address
     user_lat = order.latitude
     user_lng = order.longitude
     if not user_lat and order.address:
@@ -395,6 +637,7 @@ def get_tracking(request, order_id):
     )
 
 
+# 1️⃣2️⃣ GET SINGLE ORDER
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def get_order(request, order_id):
@@ -413,7 +656,6 @@ def get_order(request, order_id):
                 }
             )
 
-        # Build address text
         address_text = ""
         if order.address:
             address_text = order.address.address or ""
@@ -448,7 +690,7 @@ def get_order(request, order_id):
         return Response({"error": "Order not found"})
 
 
-# 9. GET ORDERS (dynamic for partner vs user)
+# 1️⃣3️⃣ GET ORDERS
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def get_orders(request):
@@ -475,7 +717,6 @@ def get_orders(request):
                     }
                 )
 
-            # Build address text
             address_text = ""
             if order.address:
                 address_text = order.address.address or ""
@@ -508,13 +749,35 @@ def get_orders(request):
                 }
             )
     except Exception as e:
-        print("ERROR:", str(e))
+        logger.error(f"[ORDERS] GET_ORDERS_ERROR: {str(e)}")
         return Response({"error": str(e)}, status=500)
 
     return Response(data)
 
 
-# Get assigned orders for partner
+# 1️⃣4️⃣ GET ORDER STATUS HISTORY
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def get_order_status_history(request, order_id):
+    try:
+        order = Order.objects.get(order_id=order_id)
+    except Order.DoesNotExist:
+        return Response({"error": "Order not found"}, status=404)
+
+    history = order.orderstatushistory_set.all().order_by("-timestamp")
+
+    data = [
+        {
+            "status": h.status,
+            "timestamp": h.timestamp.isoformat() if h.timestamp else None,
+        }
+        for h in history
+    ]
+
+    return Response(data)
+
+
+# 1️⃣5️⃣ GET ASSIGNED ORDERS
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def get_assigned_orders(request):
@@ -527,7 +790,6 @@ def get_assigned_orders(request):
     orders = Order.objects.filter(
         assigned_partner_id=partner_id,
         status__in=[
-            "pending",
             "assigned",
             "on_the_way",
             "arrived",
@@ -550,7 +812,6 @@ def get_assigned_orders(request):
                 }
             )
 
-        # Build address text
         address_text = ""
         if order.address:
             address_text = order.address.address or ""
@@ -581,31 +842,10 @@ def get_assigned_orders(request):
     return Response(data)
 
 
-@api_view(["POST"])
-@permission_classes([IsAuthenticated])
-def reject_order(request, order_id):
-    """Partner rejects/declines an available order."""
-    try:
-        order = Order.objects.get(order_id=order_id)
-    except Order.DoesNotExist:
-        return Response({"error": "Order not found"}, status=404)
-
-    if order.status not in ("pending", "assigned"):
-        return Response(
-            {"error": "Only pending or assigned orders can be rejected"}, status=400
-        )
-
-    # Keep assigned_partner for history tracking
-    order.status = "cancelled"
-    order.save()
-
-    return Response({"message": f"Order {order_id} rejected"})
-
-
+# 1️⃣6️⃣ GET ORDER HISTORY
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def get_order_history(request):
-    """Returns completed and cancelled orders for the authenticated partner."""
     partner = Partner.objects.filter(phone=request.user.username).first()
     if not partner:
         partner_id = request.GET.get("partner_id")
@@ -649,3 +889,86 @@ def get_order_history(request):
         )
 
     return Response(data)
+
+
+# 1️⃣7️⃣ ADMIN: REASSIGN ORDER (for stuck orders / disconnect handling)
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def reassign_order(request, order_id):
+    """Admin endpoint to reassign a stuck order to another partner or back to pending."""
+    new_partner_id = request.data.get("partner_id")
+    reset_to_pending = request.data.get("reset_to_pending", False)
+
+    try:
+        with transaction.atomic():
+            order = Order.objects.select_for_update().get(order_id=order_id)
+
+            if order.status in ["completed", "cancelled"]:
+                return Response(
+                    {"error": "Cannot reassign completed/cancelled orders"}, status=400
+                )
+
+            old_partner_id = order.assigned_partner_id
+
+            if reset_to_pending:
+                order.status = "pending"
+                order.assigned_partner = None
+                order.assigned_at = None
+                order.on_the_way_at = None
+                log_order_event(
+                    order_id, "ADMIN_RESET", details=f"From partner {old_partner_id}"
+                )
+            elif new_partner_id:
+                new_partner = Partner.objects.get(id=new_partner_id)
+                order.assigned_partner = new_partner
+                order.assigned_at = timezone.now()
+                order.status = "assigned"
+                log_order_event(
+                    order_id,
+                    "ADMIN_REASSIGNED",
+                    details=f"From {old_partner_id} to {new_partner_id}",
+                )
+
+            order.save()
+
+        return Response({"message": "Order reassigned", "status": order.status})
+
+    except Order.DoesNotExist:
+        return Response({"error": "Order not found"}, status=404)
+    except Partner.DoesNotExist:
+        return Response({"error": "Partner not found"}, status=404)
+
+
+# 1️⃣8️⃣ ORPHAN ORDERS CLEANUP (can be called by cron job)
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def cleanup_stuck_orders(request):
+    """Reset orders stuck in on_the_way/arrived/collecting for too long."""
+    timeout_hours = int(request.data.get("timeout_hours", 24))
+
+    cutoff_time = timezone.now() - timezone.timedelta(hours=timeout_hours)
+
+    stuck_orders = Order.objects.filter(
+        status__in=["on_the_way", "arrived", "collecting"],
+        updated_at__lt=cutoff_time,
+    )
+
+    count = stuck_orders.count()
+
+    for order in stuck_orders:
+        log_order_event(
+            order.order_id,
+            "CLEANUP_STUCK",
+            details=f"Reset after {timeout_hours}h timeout",
+        )
+
+    stuck_orders.update(
+        status="pending",
+        assigned_partner=None,
+        assigned_at=None,
+        on_the_way_at=None,
+        arrived_at=None,
+        collection_started_at=None,
+    )
+
+    return Response({"message": f"Reset {count} stuck orders"})
