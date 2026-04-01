@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { LanguageSelector } from '../../components/LanguageSelector';
@@ -10,11 +10,19 @@ import { ScreenContainer } from '../../components/ScreenContainer';
 import { Avatar } from '../../components/ui/Avatar';
 import { useAppStore } from '../../store';
 import { theme } from '../../utils/theme';
+import { orderService, AddressData } from '../../services/orderService';
 
 export default function ProfileScreen() {
     const { t } = useTranslation();
     const router = useRouter();
     const { user, logout } = useAppStore();
+    const [defaultAddress, setDefaultAddress] = useState<AddressData | null>(null);
+
+    useEffect(() => {
+        orderService.getDefaultAddress().then((addr) => {
+            if (addr) setDefaultAddress(addr);
+        });
+    }, []);
 
     const handleLogout = () => {
         logout();
@@ -27,6 +35,7 @@ export default function ProfileScreen() {
         title: string,
         onPress?: () => void,
         showDivider = true,
+        subtitle?: string,
     ) => (
         <React.Fragment key={title}>
             <TouchableOpacity style={styles.item} onPress={onPress} activeOpacity={0.7}>
@@ -34,7 +43,12 @@ export default function ProfileScreen() {
                     <View style={styles.itemIconBg}>
                         <Ionicons name={icon} size={18} color={theme.colors.primary} />
                     </View>
-                    <Text style={styles.itemTitle}>{title}</Text>
+                    <View>
+                        <Text style={styles.itemTitle}>{title}</Text>
+                        {subtitle && (
+                            <Text style={styles.itemSubtitle} numberOfLines={1}>{subtitle}</Text>
+                        )}
+                    </View>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={theme.colors.textTertiary} />
             </TouchableOpacity>
@@ -82,7 +96,9 @@ export default function ProfileScreen() {
                     {renderItem('cube-outline', t('pickupRequests'), () => router.push('/profile/pickup-requests' as any))}
                     {renderItem('gift-outline', t('referAndEarn'), () => router.push('/profile/refer-earn' as any))}
                     {renderItem('card-outline', t('paymentMethods'), () => router.push('/profile/payments' as any))}
-                    {renderItem('location-outline', t('savedAddresses'), () => router.push('/profile/addresses' as any), false)}
+                    {renderItem('location-outline', t('savedAddresses'), () => router.push('/profile/addresses' as any), false,
+                        defaultAddress ? defaultAddress.address : undefined
+                    )}
                 </View>
             </View>
 
@@ -238,6 +254,12 @@ const styles = StyleSheet.create({
         fontSize: theme.typography.sizes.md,
         color: theme.colors.text,
         fontWeight: '500',
+    },
+    itemSubtitle: {
+        fontSize: theme.typography.sizes.xs,
+        color: theme.colors.textSecondary,
+        marginTop: 2,
+        maxWidth: 200,
     },
     itemDivider: {
         height: 1,

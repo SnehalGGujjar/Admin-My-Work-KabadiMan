@@ -25,7 +25,17 @@ export default function VerifyOtp() {
       alert(res.error || "Verification failed");
       return;
     }
-    router.replace("/onboarding");
+
+    if (res.status === "unverified") {
+      router.replace("/upload-docs");
+    } else if (res.status === "pending") {
+      router.replace("/waiting");
+    } else if (res.status === "approved") {
+      router.replace("/(tabs)");
+    } else {
+      // Fallback for missing status or unexpected flow
+      router.replace("/(tabs)");
+    }
   };
 
   return (

@@ -15,13 +15,25 @@ class WalletTransaction(models.Model):
         ('debit', 'Debit'),
     ]
 
-    wallet = models.ForeignKey(PartnerWallet, on_delete=models.CASCADE)
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('approved', 'Approved'),
+        ('rejected', 'Rejected'),
+    ]
+
+    wallet = models.ForeignKey(PartnerWallet, on_delete=models.CASCADE, related_name='transactions')
 
     amount = models.DecimalField(max_digits=10, decimal_places=2)
 
     transaction_type = models.CharField(max_length=10, choices=TRANSACTION_TYPES)
 
-    payment_method = models.CharField(max_length=10, null=True, blank=True)
+    payment_method = models.CharField(max_length=20, null=True, blank=True)
+
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='approved')
+
+    description = models.CharField(max_length=255, null=True, blank=True)
+
+    screenshot = models.ImageField(upload_to='wallet_screenshots/', null=True, blank=True)
 
     order = models.ForeignKey(
         'orders.Order',

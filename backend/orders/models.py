@@ -4,6 +4,7 @@ from django.db import models
 class Order(models.Model):
 
     STATUS_CHOICES = [
+        ('pending', 'Pending'),
         ('assigned', 'Assigned'),
         ('on_the_way', 'On The Way'),
         ('arrived', 'Arrived'),
@@ -55,7 +56,7 @@ class Order(models.Model):
     status = models.CharField(
         max_length=30,
         choices=STATUS_CHOICES,
-        default='assigned'
+        default='pending'
     )
 
     # OTP SYSTEM

@@ -103,13 +103,20 @@ export const apiClient = async (
     }
 
     const text = await response.text();
+    let data;
     try {
-        return text ? JSON.parse(text) : null;
+        data = text ? JSON.parse(text) : null;
     } catch (error) {
         console.error('[apiClient] Invalid JSON response:', text);
-        if (!response.ok) {
-            throw new Error(`API error: ${response.status}`);
-        }
-        return text;
+        data = null;
     }
+
+    console.log("API STATUS:", response.status);
+    console.log("API DATA:", data);
+
+    if (!response.ok) {
+        throw new Error(data?.error || data?.detail || `API error: ${response.status}`);
+    }
+
+    return data ?? text;
 };

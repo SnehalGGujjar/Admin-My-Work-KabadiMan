@@ -8,6 +8,7 @@ urlpatterns = [
     path('<int:order_id>/assign/', views.assign_partner),
     path('<int:order_id>/reject/', views.reject_order),
     path('<int:order_id>/update-location/', views.update_partner_location),
+    path('<int:order_id>/tracking/', views.get_tracking),
     path('<int:order_id>/on-the-way/', views.on_the_way),
     path('<int:order_id>/arrived/', views.arrived),
     path('<int:order_id>/verify-otp/', views.verify_otp),
@@ -16,5 +17,4 @@ urlpatterns = [
     path('<int:order_id>/approve/', views.approve_invoice),
     path('<int:order_id>/', views.get_order),
     path('', views.get_orders),
-    
 ]

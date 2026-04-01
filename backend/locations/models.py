@@ -10,6 +10,7 @@ class CustomerAddress(models.Model):
     pincode = models.CharField(max_length=20, blank=True, null=True)
     latitude = models.DecimalField(max_digits=20, decimal_places=15, null=True, blank=True)
     longitude = models.DecimalField(max_digits=20, decimal_places=15, null=True, blank=True)
+    is_default = models.BooleanField(default=False)
 
     def __str__(self):
         return self.address

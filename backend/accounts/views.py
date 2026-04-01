@@ -55,13 +55,17 @@ def verify_otp(request):
         )
         user_internal_id = customer.id
         
-    # 3. Generate JWT tokens for the User
+    # Generate JWT tokens for the User
     refresh = RefreshToken.for_user(user)
     
     # 4. Return tokens
-    return Response({
+    response_data = {
         "message": "OTP verified",
         "user_id": user_internal_id, # return the specific app model ID
         "access_token": str(refresh.access_token),
         "refresh_token": str(refresh)
-    })
+    }
+    if role == 'partner':
+        response_data['status'] = partner.status
+        
+    return Response(response_data)

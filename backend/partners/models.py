@@ -1,7 +1,12 @@
 from django.db import models
-
+STATUS_CHOICES = [
+    ('unverified', 'Unverified'),
+    ('pending', 'Pending'),
+    ('approved', 'Approved'),
+]
 
 class Partner(models.Model):
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='unverified')
     name = models.CharField(max_length=100)
     phone = models.CharField(max_length=15, unique=True)
 
@@ -10,7 +15,7 @@ class Partner(models.Model):
     # Profile fields
     address = models.TextField(null=True, blank=True)
     city = models.CharField(max_length=100, null=True, blank=True)
-    aadhaar = models.CharField(max_length=20, null=True, blank=True)
+    aadhaar_number = models.CharField(max_length=20, null=True, blank=True)
     pan = models.CharField(max_length=20, null=True, blank=True)
 
     # Godown
@@ -18,6 +23,12 @@ class Partner(models.Model):
 
     # Documents
     license_number = models.CharField(max_length=50, null=True, blank=True)
+    vehicle_number = models.CharField(max_length=20, null=True, blank=True)
+
+    # Document uploads
+    aadhaar = models.FileField(upload_to='docs/', null=True, blank=True)
+    pan_doc = models.ImageField(upload_to='partner_docs/', null=True, blank=True)
+    license = models.FileField(upload_to='docs/', null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
 

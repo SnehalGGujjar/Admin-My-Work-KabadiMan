@@ -1,12 +1,94 @@
-from django.shortcuts import render
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from .models import PartnerWallet, WalletTransaction
 from partners.models import Partner
+from decimal import Decimal
 
 
-# CREATE WALLET (auto if not exists)
+# GET WALLET + TRANSACTIONS (authenticated partner, no partner_id needed)
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def get_wallet(request):
+    try:
+        partner = Partner.objects.get(phone=request.user.username)
+    except Partner.DoesNotExist:
+        return Response({"error": "Partner not found"}, status=404)
+
+    wallet, created = PartnerWallet.objects.get_or_create(partner=partner)
+
+    transactions = WalletTransaction.objects.filter(wallet=wallet).order_by('-created_at')[:50]
+
+    tx_data = []
+    for tx in transactions:
+        tx_data.append({
+            "id": tx.id,
+            "type": tx.transaction_type,
+            "amount": float(tx.amount),
+            "payment_method": tx.payment_method,
+            "status": tx.status,
+            "description": tx.description or (
+                f"{'Top-up' if tx.transaction_type == 'credit' else 'Commission deduction'}"
+                f"{' for order #' + str(tx.order_id) if tx.order_id else ''}"
+            ),
+            "created_at": tx.created_at.isoformat() if tx.created_at else None,
+        })
+
+    return Response({
+        "balance": float(wallet.balance),
+        "transactions": tx_data,
+    })
+
+
+# TOP-UP REQUEST
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def topup_request(request):
+    try:
+        partner = Partner.objects.get(phone=request.user.username)
+    except Partner.DoesNotExist:
+        return Response({"error": "Partner not found"}, status=404)
+
+    amount = request.data.get('amount')
+    method = request.data.get('method', 'upi')
+    screenshot = request.FILES.get('screenshot')
+
+    if not amount:
+        return Response({"error": "Amount is required"}, status=400)
+
+    try:
+        amount = Decimal(str(amount))
+    except:
+        return Response({"error": "Invalid amount"}, status=400)
+
+    wallet, _ = PartnerWallet.objects.get_or_create(partner=partner)
+
+    if method == 'cash':
+        # Cash top-ups are pending admin approval
+        WalletTransaction.objects.create(
+            wallet=wallet,
+            amount=amount,
+            transaction_type='credit',
+            payment_method='cash',
+            status='pending',
+            description='Cash top-up request',
+        )
+        return Response({"message": "Cash top-up request submitted. Pending admin approval."})
+    else:
+        # UPI top-ups with screenshot are also pending until admin approves
+        WalletTransaction.objects.create(
+            wallet=wallet,
+            amount=amount,
+            transaction_type='credit',
+            payment_method='upi',
+            status='pending',
+            description='UPI top-up request',
+            screenshot=screenshot,
+        )
+        return Response({"message": "UPI top-up request submitted with screenshot. Pending admin approval."})
+
+
+# LEGACY: CREATE WALLET (backward compat)
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def create_wallet(request, partner_id):
@@ -19,14 +101,14 @@ def create_wallet(request, partner_id):
 
     return Response({
         "message": "Wallet ready",
-        "balance": wallet.balance
+        "balance": float(wallet.balance)
     })
 
 
-# GET WALLET
+# LEGACY: GET WALLET by partner_id (backward compat)
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
-def get_wallet(request, partner_id):
+def get_wallet_by_id(request, partner_id):
     try:
         partner = Partner.objects.get(phone=request.user.username)
         wallet = PartnerWallet.objects.get(partner=partner)
@@ -34,7 +116,7 @@ def get_wallet(request, partner_id):
         return Response({"error": "Wallet not found"})
 
     return Response({
-        "balance": wallet.balance
+        "balance": float(wallet.balance)
     })
 
 
@@ -50,17 +132,18 @@ def credit_wallet(request, partner_id):
     except (Partner.DoesNotExist, PartnerWallet.DoesNotExist):
         return Response({"error": "Wallet not found"})
 
-    wallet.balance += amount
+    wallet.balance += Decimal(str(amount))
     wallet.save()
 
     WalletTransaction.objects.create(
         wallet=wallet,
         amount=amount,
         transaction_type='credit',
-        payment_method=request.data.get('method')
+        payment_method=request.data.get('method'),
+        description='Manual credit',
     )
 
-    return Response({"message": "Amount credited", "balance": wallet.balance})
+    return Response({"message": "Amount credited", "balance": float(wallet.balance)})
 
 
 # DEBIT MONEY
@@ -75,18 +158,18 @@ def debit_wallet(request, partner_id):
     except (Partner.DoesNotExist, PartnerWallet.DoesNotExist):
         return Response({"error": "Wallet not found"})
 
-    if wallet.balance < amount:
+    if wallet.balance < Decimal(str(amount)):
         return Response({"error": "Insufficient balance"})
 
-    wallet.balance -= amount
+    wallet.balance -= Decimal(str(amount))
     wallet.save()
 
     WalletTransaction.objects.create(
         wallet=wallet,
         amount=amount,
         transaction_type='debit',
-        payment_method=request.data.get('method')
+        payment_method=request.data.get('method'),
+        description='Manual debit',
     )
 
-    return Response({"message": "Amount debited", "balance": wallet.balance})
-# Create your views here.
+    return Response({"message": "Amount debited", "balance": float(wallet.balance)})

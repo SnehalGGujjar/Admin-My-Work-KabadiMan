@@ -18,6 +18,7 @@ import {
   markArrived,
   startCollection,
 } from "../services/orderService";
+import { partnerService } from "../services/partnerService";
 import {
   startTracking,
   stopTracking,
@@ -26,12 +27,18 @@ import {
   requestLocationPermission,
 } from "../services/trackingService";
 
-let NativeMap: any = null;
-if (Platform.OS !== "web") {
-  NativeMap = require("../components/NativeMap").default;
-}
+const getNativeMap = () => {
+  if (Platform.OS === "web") return null;
+  try {
+    return require("../components/NativeMap").default;
+  } catch (error) {
+    console.error("Failed to load NativeMap", error);
+    return null;
+  }
+};
 
 export default function OrderDetails() {
+  const NativeMap = getNativeMap();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const orderId = id || "0";
@@ -346,17 +353,42 @@ export default function OrderDetails() {
       {/* ACTION BUTTONS */}
       <View style={styles.actionsContainer}>
         {status === "assigned" && (
-          <TouchableOpacity
-            style={styles.primaryBtn}
-            onPress={handleStartJourney}
-            disabled={actionLoading}
-          >
-            {actionLoading ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={styles.primaryText}>🚀 Start Journey</Text>
-            )}
-          </TouchableOpacity>
+          <>
+            <TouchableOpacity
+              style={styles.primaryBtn}
+              onPress={handleStartJourney}
+              disabled={actionLoading}
+            >
+              {actionLoading ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <Text style={styles.primaryText}>🚀 Start Journey</Text>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.rejectBtn}
+              onPress={() => {
+                Alert.alert("Reject Order", "Are you sure you want to reject this order?", [
+                  { text: "Cancel", style: "cancel" },
+                  {
+                    text: "Reject",
+                    style: "destructive",
+                    onPress: async () => {
+                      try {
+                        await partnerService.rejectOrder(Number(orderId));
+                        Alert.alert("Rejected", "Order has been rejected.");
+                        router.back();
+                      } catch (error) {
+                        Alert.alert("Error", "Failed to reject order");
+                      }
+                    },
+                  },
+                ]);
+              }}
+            >
+              <Text style={styles.rejectBtnText}>✕ Reject Order</Text>
+            </TouchableOpacity>
+          </>
         )}
 
         {status === "on_the_way" && (
@@ -594,6 +626,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   navigateBtnText: { color: "#fff", fontWeight: "700", fontSize: 16 },
+
+  rejectBtn: {
+    backgroundColor: "#FEE2E2",
+    padding: 16,
+    borderRadius: 12,
+    alignItems: "center",
+  },
+  rejectBtnText: { color: "#EF4444", fontWeight: "700", fontSize: 16 },
 
   completedCard: {
     backgroundColor: "#ECFDF5",

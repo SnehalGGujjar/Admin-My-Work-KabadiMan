@@ -56,8 +56,7 @@ export default function AddressSetupScreen() {
                     'Authorization': `Bearer ${accessToken}`
                 },
                 body: JSON.stringify({
-                    flat_no: flatNo,
-                    street: street,
+                    full_address: flatNo && street ? `${flatNo}, ${street}` : flatNo || street,
                     landmark: landmark,
                     pincode: pincode,
                     latitude: latitude,
