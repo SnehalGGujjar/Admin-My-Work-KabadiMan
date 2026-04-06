@@ -8,6 +8,7 @@ import {
   ScrollView,
   ActivityIndicator,
   Linking,
+  TextInput,
 } from "react-native";
 import { Colors } from "../constants/theme";
 import { useRouter, useLocalSearchParams } from "expo-router";
@@ -17,6 +18,7 @@ import {
   markOnTheWay,
   markArrived,
   startCollection,
+  verifyOtp,
 } from "../services/orderService";
 import { partnerService } from "../services/partnerService";
 import {
@@ -53,6 +55,8 @@ export default function OrderDetails() {
   const [actionLoading, setActionLoading] = useState(false);
   const [showMap, setShowMap] = useState(false);
   const [trackingActive, setTrackingActive] = useState(false);
+  const [otpInput, setOtpInput] = useState("");
+  const [isOtpVerified, setIsOtpVerified] = useState(false);
 
   // Track whether component is mounted to prevent state updates after unmount
   const isMounted = useRef(true);
@@ -196,16 +200,41 @@ export default function OrderDetails() {
     }
   };
 
-  // Complete Order: stop tracking → go to collection
-  const handleCompleteOrder = async () => {
+  const handleVerifyOtp = async () => {
+    if (!otpInput.trim() || otpInput.length !== 4) {
+      Alert.alert("Error", "Please enter the 4-digit OTP provided by the customer");
+      return;
+    }
+    setActionLoading(true);
+    try {
+      await verifyOtp(orderId, otpInput);
+      if (isMounted.current) {
+        setIsOtpVerified(true);
+        Alert.alert("Success", "OTP Verified Successfully!");
+      }
+      await refreshOrder();
+    } catch (err: any) {
+      Alert.alert("Error", err.message || "Invalid OTP. Please check again.");
+    } finally {
+      if (isMounted.current) setActionLoading(false);
+    }
+  };
+
+  // Start Collection
+  const handleStartCollection = async () => {
+    setActionLoading(true);
     try {
       await startCollection(orderId);
       // Stop tracking — collection doesn't need it
       stopTracking();
-      if (isMounted.current) setTrackingActive(false);
+      if (isMounted.current) {
+        setTrackingActive(false);
+      }
       router.push({ pathname: "/collection", params: { orderId } } as any);
-    } catch (err) {
-      Alert.alert("Error", "Failed to start collection");
+    } catch (err: any) {
+      Alert.alert("Error", err.message || "Failed to start collection.");
+    } finally {
+      if (isMounted.current) setActionLoading(false);
     }
   };
 
@@ -415,12 +444,48 @@ export default function OrderDetails() {
         )}
 
         {status === "arrived" && (
-          <TouchableOpacity
-            style={styles.primaryBtn}
-            onPress={handleCompleteOrder}
-          >
-            <Text style={styles.primaryText}>✅ Complete Order</Text>
-          </TouchableOpacity>
+          <View style={styles.otpContainer}>
+            {orderData?.otp_verified || isOtpVerified ? (
+              <View style={styles.completedCard}>
+                <Text style={styles.completedText}>✅ OTP Verified</Text>
+                <TouchableOpacity
+                  style={[styles.primaryBtn, { marginTop: 16, width: '100%' }]}
+                  onPress={handleStartCollection}
+                  disabled={actionLoading}
+                >
+                  {actionLoading ? (
+                    <ActivityIndicator color="#fff" />
+                  ) : (
+                    <Text style={styles.primaryText}>📦 Start Collection</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <>
+                <Text style={styles.otpLabel}>Enter Customer OTP to start collection:</Text>
+                <TextInput
+                  style={styles.otpInput}
+                  placeholder="e.g. 1234"
+                  keyboardType="number-pad"
+                  maxLength={4}
+                  value={otpInput}
+                  onChangeText={setOtpInput}
+                  editable={!actionLoading}
+                />
+                <TouchableOpacity
+                  style={styles.primaryBtn}
+                  onPress={handleVerifyOtp}
+                  disabled={actionLoading}
+                >
+                  {actionLoading ? (
+                    <ActivityIndicator color="#fff" />
+                  ) : (
+                    <Text style={styles.primaryText}>✅ Verify OTP</Text>
+                  )}
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
         )}
 
         {status === "collecting" && (
@@ -635,6 +700,30 @@ const styles = StyleSheet.create({
   },
   rejectBtnText: { color: "#EF4444", fontWeight: "700", fontSize: 16 },
 
+  otpContainer: {
+    backgroundColor: Colors.light.card,
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+  },
+  otpLabel: {
+    fontSize: 14,
+    fontWeight: "600",
+    marginBottom: 8,
+    color: Colors.light.gray,
+  },
+  otpInput: {
+    borderWidth: 1,
+    borderColor: "#D1D5DB",
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 18,
+    letterSpacing: 4,
+    textAlign: "center",
+    marginBottom: 12,
+    backgroundColor: "#F9FAFB",
+  },
   completedCard: {
     backgroundColor: "#ECFDF5",
     borderRadius: 12,

@@ -16,11 +16,10 @@ import { Order, orderService } from '../../services/orderService';
 import { useAppStore } from '../../store';
 import { theme } from '../../utils/theme';
 
-const SUPPORTED_CITIES = ['Belagavi', 'Kolhapur', 'Dharwad', 'Bangalore'];
 
 export default function HomeScreen() {
     const router = useRouter();
-    const { user, selectedCity } = useAppStore();
+    const { user } = useAppStore();
     const [orders, setOrders] = useState<Order[]>([]);
     const fadeIn = useRef(new Animated.Value(0)).current;
 
@@ -36,20 +35,6 @@ export default function HomeScreen() {
             }).start();
         }, [fadeIn])
     );
-
-    const isCitySupported = selectedCity && SUPPORTED_CITIES.includes(selectedCity);
-
-    if (!isCitySupported) {
-        return (
-            <ScreenContainer>
-                <EmptyState
-                    icon="location-outline"
-                    title="Coming Soon!"
-                    description="We are expanding rapidly and will be in your city soon!"
-                />
-            </ScreenContainer>
-        );
-    }
 
     const firstName = user?.name ? user.name.split(' ')[0] : 'User';
 

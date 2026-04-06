@@ -26,9 +26,16 @@ export const OrderCard = ({ order, isLatest, onPress, onViewInvoice, onGiveFeedb
     }) : 'TBD';
 
     const getStatusConfig = (status: Order['status']) => {
-        switch (status) {
-            case 'Completed': return { color: theme.colors.success, bg: theme.colors.successLight, icon: 'checkmark-circle' as const, label: 'Completed' };
-            case 'Cancelled': return { color: theme.colors.error, bg: theme.colors.errorLight, icon: 'close-circle' as const, label: 'Cancelled' };
+        const s = String(status).toLowerCase();
+        switch (s) {
+            case 'completed': return { color: theme.colors.success, bg: theme.colors.successLight, icon: 'checkmark-circle' as const, label: 'Completed' };
+            case 'invoice_submitted': return { color: theme.colors.success, bg: theme.colors.successLight, icon: 'checkmark-circle' as const, label: 'Invoice Sent' };
+            case 'cancelled': return { color: theme.colors.error, bg: theme.colors.errorLight, icon: 'close-circle' as const, label: 'Cancelled' };
+            case 'assigned': return { color: '#F59E0B', bg: '#FEF3C7', icon: 'person' as const, label: 'Assigned' };
+            case 'on_the_way': return { color: '#3B82F6', bg: '#DBEAFE', icon: 'bicycle' as const, label: 'On The Way' };
+            case 'arrived': return { color: '#6366F1', bg: '#E0E7FF', icon: 'location' as const, label: 'Arrived' };
+            case 'collecting': return { color: '#8B5CF6', bg: '#EDE9FE', icon: 'cube' as const, label: 'Collecting' };
+            case 'pending': return { color: theme.colors.primary, bg: theme.colors.primaryLight, icon: 'time' as const, label: 'Pending' };
             default: return { color: theme.colors.primary, bg: theme.colors.primaryLight, icon: 'time' as const, label: 'Booked' };
         }
     };
@@ -94,24 +101,17 @@ export const OrderCard = ({ order, isLatest, onPress, onViewInvoice, onGiveFeedb
 
                 {/* Actions */}
                 <View style={styles.actionRow}>
-                    <AppButton
-                        title="Invoice"
-                        onPress={() => onViewInvoice?.()}
-                        variant="outline"
-                        size="sm"
-                        icon="receipt-outline"
-                        style={styles.actionBtn}
-                    />
-                    {order.status === 'Booked' && (
+                    {['completed', 'invoice_submitted'].includes(String(order.status).toLowerCase()) && (
                         <AppButton
-                            title="Track Partner"
-                            onPress={() => router.push({ pathname: '/tracking' as any, params: { orderId: String(order.order_id || order.id) } })}
+                            title="Invoice"
+                            onPress={() => onViewInvoice?.()}
+                            variant="outline"
                             size="sm"
-                            icon="location-outline"
+                            icon="receipt-outline"
                             style={styles.actionBtn}
                         />
                     )}
-                    {order.status === 'Completed' && !order.feedback && (
+                    {String(order.status).toLowerCase() === 'completed' && !order.feedback && (
                         <AppButton
                             title="Feedback"
                             onPress={() => onGiveFeedback?.()}
@@ -120,7 +120,7 @@ export const OrderCard = ({ order, isLatest, onPress, onViewInvoice, onGiveFeedb
                             style={styles.actionBtn}
                         />
                     )}
-                    {order.status === 'Completed' && order.feedback && (
+                    {String(order.status).toLowerCase() === 'completed' && order.feedback && (
                         <View style={styles.feedbackBadge}>
                             <Ionicons name="checkmark-circle" size={14} color={theme.colors.success} />
                             <Text style={styles.feedbackText}>Reviewed</Text>

@@ -19,19 +19,13 @@ const SCRAP_TYPES = [
     { id: 'other', name: 'Other', icon: 'ellipsis-horizontal-outline' as const, color: theme.colors.scrapOther },
 ];
 
-const TIME_SLOTS = [
-    '09:00 - 10:00', '10:00 - 11:00', '11:00 - 12:00',
-    '12:00 - 13:00', '13:00 - 14:00', '14:00 - 15:00',
-    '15:00 - 16:00', '16:00 - 17:00', '17:00 - 18:00'
-];
-
 export default function CreatePickupScreen() {
     const router = useRouter();
     const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
     const [description, setDescription] = useState('');
     const [imageUri, setImageUri] = useState<string | null>(null);
+    const [pickupMode, setPickupMode] = useState<'asap' | 'scheduled'>('asap');
     const [selectedDate, setSelectedDate] = useState<Date>(new Date(Date.now() + 86400000));
-    const [selectedTimeSlot, setSelectedTimeSlot] = useState<string>('');
     const [error, setError] = useState<string>('');
     const [loading, setLoading] = useState(false);
 
@@ -40,64 +34,18 @@ export default function CreatePickupScreen() {
             prev.includes(id) ? prev.filter(t => t !== id) : [...prev, id]
         );
     };
-   //old
-    // const pickImage = async () => {
-    //     const result = await ImagePicker.launchImageLibraryAsync({
-    //         mediaTypes: ImagePicker.MediaTypeOptions.Images,
-    //         allowsEditing: true,
-    //         aspect: [4, 3],
-    //         quality: 0.8,
-    //     });
-    //     if (!result.canceled) setImageUri(result.assets[0].uri);
-    // };
 
     const pickImage = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'], 
-        allowsEditing: true,
-        aspect: [4, 3],
-        quality: 0.8,
-    });
+        const result = await ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ['images'],
+            allowsEditing: true,
+            aspect: [4, 3],
+            quality: 0.8,
+        });
 
-    if (!result.canceled) setImageUri(result.assets[0].uri);
-};
+        if (!result.canceled) setImageUri(result.assets[0].uri);
+    };
 
-   //old code 
-
-    // const handleSubmit = async () => {
-    //     setError('');
-    //     if (selectedTypes.length === 0) { setError('Select at least one scrap type.'); return; }
-    //     if (!description.trim()) { setError('Provide a description of the scrap.'); return; }
-    //     if (!selectedTimeSlot) { setError('Select a preferred time slot.'); return; }
-
-    //     setLoading(true);
-    //     try {
-    //         const typesNames = selectedTypes.map(id => SCRAP_TYPES.find(t => t.id === id)?.name || id);
-    //         const newOrder = await orderService.createOrder({
-    //             scrapTypes: typesNames,
-    //             description,
-    //             imageUri,
-    //             date: selectedDate.toISOString(),
-    //             timeSlot: selectedTimeSlot
-    //         });
-
-    //         await AsyncStorage.setItem('current_pickup', JSON.stringify({
-    //             types: newOrder.scrapTypes,
-    //             date: newOrder.date,
-    //             timeSlot: newOrder.timeSlot,
-    //             orderId: newOrder.id,
-    //             description: newOrder.description,
-    //         }));
-
-    //         router.push('/pickup/confirmation');
-    //     } catch (e) {
-    //         setError('Failed to book pickup. Please try again.');
-    //     } finally {
-    //         setLoading(false);
-    //     }
-    // };
-
-    //new code 
       const handleSubmit = async () => {
     setError('');
 
@@ -111,58 +59,31 @@ export default function CreatePickupScreen() {
         return;
     }
 
-    if (!selectedTimeSlot) {
-        setError('Select a preferred time slot.');
-        return;
-    }
-
     setLoading(true);
 
     try {
-        // ✅ Convert IDs → Names (NO CHANGE)
         const typesNames = selectedTypes.map(
             id => SCRAP_TYPES.find(t => t.id === id)?.name || id
         );
 
-        // ==========================
-        // 🔥 NEW: GET USER DATA
-        // ==========================
-        const userData = await AsyncStorage.getItem('user'); // 🔥 CHANGE
+        const userData = await AsyncStorage.getItem('user');
         const parsedUser = userData ? JSON.parse(userData) : null;
 
-        // ==========================
-        // 🔥 FIX: CORRECT FIELD NAMES
-        // ==========================
         const newOrder = await orderService.createOrder({
-
-            // 🔥 ADDED (was missing → caused undefined)
-            customer_name: parsedUser?.name || "Soumya",
+            customer_name: parsedUser?.name || "User",
             phone: parsedUser?.phone || "9999999999",
-
-            // 🔥 STRUCUTRED ITEMS
             scrap_items: typesNames.map(name => ({ scrap_type: name, quantity: 0 })),
             scrap_types: typesNames,
-
-            // ✅ same
             description: description,
-
-            // 🔥 FIXED (imageUri → image)
             image: imageUri,
-
-            // 🔥 FIXED (date → pickup_date + correct format)
-            pickup_date: selectedDate.toISOString().split('T')[0],
-
-            // 🔥 FIXED (timeSlot → time_slot)
-            time_slot: selectedTimeSlot
+            pickup_date: pickupMode === 'scheduled' ? selectedDate.toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+            time_slot: pickupMode === 'asap' ? 'Pickup ASAP' : `Scheduled: ${selectedDate.toLocaleDateString()}`,
         });
 
-        // ==========================
-        // 🔥 FIX STORAGE KEYS (optional but cleaner)
-        // ==========================
         await AsyncStorage.setItem('current_pickup', JSON.stringify({
-            types: newOrder.scrap_types,  // 🔥 FIXED
-            date: newOrder.pickup_date,   // 🔥 FIXED
-            timeSlot: newOrder.time_slot, // 🔥 FIXED
+            types: newOrder.scrap_types,
+            date: newOrder.pickup_date,
+            timeSlot: newOrder.time_slot,
             orderId: newOrder.id,
             description: newOrder.description,
         }));
@@ -184,10 +105,10 @@ export default function CreatePickupScreen() {
 
     const stepsCompleted = [
         selectedTypes.length > 0,
+        true, // pickup mode always selected
         description.trim().length > 0,
-        true,
-        true,
-        selectedTimeSlot.length > 0,
+        true, // photo optional
+        pickupMode === 'asap' || true, // date always valid
     ].filter(Boolean).length;
 
     return (
@@ -196,10 +117,10 @@ export default function CreatePickupScreen() {
             <ScreenContainer contentContainerStyle={styles.container}>
                 {/* Progress */}
                 <View style={styles.progressRow}>
-                    {[1, 2, 3, 4, 5, 6].map((step) => (
+                    {[1, 2, 3, 4, 5].map((step) => (
                         <View key={step} style={styles.progressItem}>
                             <View style={[styles.progressDot, step <= stepsCompleted && styles.progressDotActive]} />
-                            {step < 6 && <View style={[styles.progressLine, step < stepsCompleted && styles.progressLineActive]} />}
+                            {step < 5 && <View style={[styles.progressLine, step < stepsCompleted && styles.progressLineActive]} />}
                         </View>
                     ))}
                 </View>
@@ -244,6 +165,34 @@ export default function CreatePickupScreen() {
                     </View>
                 </View>
 
+                {/* Step 2: Pickup Mode */}
+                <View style={styles.section}>
+                    <View style={styles.stepHeader}>
+                        <View style={styles.stepBadge}><Text style={styles.stepNum}>2</Text></View>
+                        <Text style={styles.sectionTitle}>When do you want pickup?</Text>
+                    </View>
+                    <View style={styles.modeRow}>
+                        <TouchableOpacity
+                            style={[styles.modeCard, pickupMode === 'asap' && styles.modeCardActive]}
+                            onPress={() => setPickupMode('asap')}
+                            activeOpacity={0.8}
+                        >
+                            <Ionicons name="flash" size={24} color={pickupMode === 'asap' ? theme.colors.white : theme.colors.primary} />
+                            <Text style={[styles.modeText, pickupMode === 'asap' && styles.modeTextActive]}>Pickup ASAP</Text>
+                            <Text style={[styles.modeSubtext, pickupMode === 'asap' && { color: 'rgba(255,255,255,0.8)' }]}>We'll send a partner soon</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                            style={[styles.modeCard, pickupMode === 'scheduled' && styles.modeCardActive]}
+                            onPress={() => setPickupMode('scheduled')}
+                            activeOpacity={0.8}
+                        >
+                            <Ionicons name="calendar" size={24} color={pickupMode === 'scheduled' ? theme.colors.white : theme.colors.primary} />
+                            <Text style={[styles.modeText, pickupMode === 'scheduled' && styles.modeTextActive]}>Schedule Later</Text>
+                            <Text style={[styles.modeSubtext, pickupMode === 'scheduled' && { color: 'rgba(255,255,255,0.8)' }]}>Pick a date</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+
                 {/* Step 3 */}
                 <View style={styles.section}>
                     <View style={styles.stepHeader}>
@@ -281,7 +230,8 @@ export default function CreatePickupScreen() {
                     </TouchableOpacity>
                 </View>
 
-                {/* Step 5 */}
+                {/* Step 5: Date picker (only if scheduled) */}
+                {pickupMode === 'scheduled' && (
                 <View style={styles.section}>
                     <View style={styles.stepHeader}>
                         <View style={styles.stepBadge}><Text style={styles.stepNum}>5</Text></View>
@@ -313,33 +263,10 @@ export default function CreatePickupScreen() {
                         })}
                     </ScrollView>
                 </View>
-
-                {/* Step 6 */}
-                <View style={styles.section}>
-                    <View style={styles.stepHeader}>
-                        <View style={styles.stepBadge}><Text style={styles.stepNum}>6</Text></View>
-                        <Text style={styles.sectionTitle}>Preferred time</Text>
-                    </View>
-                    <View style={styles.timeGrid}>
-                        {TIME_SLOTS.map((slot) => {
-                            const sel = selectedTimeSlot === slot;
-                            return sel ? (
-                                <LinearGradient key={slot} colors={theme.gradients.primary as any} style={styles.timeSlot}>
-                                    <TouchableOpacity onPress={() => setSelectedTimeSlot(slot)}>
-                                        <Text style={[styles.timeText, styles.dateWhite]}>{slot}</Text>
-                                    </TouchableOpacity>
-                                </LinearGradient>
-                            ) : (
-                                <TouchableOpacity key={slot} style={styles.timeSlot} onPress={() => setSelectedTimeSlot(slot)} activeOpacity={0.8}>
-                                    <Text style={styles.timeText}>{slot}</Text>
-                                </TouchableOpacity>
-                            );
-                        })}
-                    </View>
-                </View>
+                )}
 
                 <AppButton
-                    title="Review & Confirm"
+                    title={pickupMode === 'asap' ? 'Confirm Pickup' : 'Review & Confirm'}
                     onPress={handleSubmit}
                     loading={loading}
                     size="lg"
@@ -570,5 +497,37 @@ const styles = StyleSheet.create({
     },
     submitBtn: {
         marginTop: theme.spacing.lg,
+    },
+    modeRow: {
+        flexDirection: 'row',
+        gap: theme.spacing.md,
+    },
+    modeCard: {
+        flex: 1,
+        backgroundColor: theme.colors.surface,
+        borderWidth: 1.5,
+        borderColor: theme.colors.border,
+        borderRadius: theme.borderRadius.lg,
+        padding: theme.layout.cardPadding,
+        alignItems: 'center',
+        ...(theme.shadows.sm as any),
+    },
+    modeCardActive: {
+        backgroundColor: theme.colors.primary,
+        borderColor: theme.colors.primary,
+    },
+    modeText: {
+        fontSize: theme.typography.sizes.sm,
+        fontWeight: '700',
+        color: theme.colors.text,
+        marginTop: theme.spacing.sm,
+    },
+    modeTextActive: {
+        color: theme.colors.white,
+    },
+    modeSubtext: {
+        fontSize: theme.typography.sizes.xs,
+        color: theme.colors.textSecondary,
+        marginTop: 2,
     },
 });

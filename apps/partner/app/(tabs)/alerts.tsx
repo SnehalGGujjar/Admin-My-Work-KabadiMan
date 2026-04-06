@@ -1,22 +1,5 @@
-import { View, Text, StyleSheet } from "react-native";
-import { Colors } from "../../constants/theme";
-
+// This screen is deprecated and hidden from navigation
+import { Redirect } from "expo-router";
 export default function AlertsScreen() {
-  return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Alerts</Text>
-      <Text style={styles.subtitle}>No new notifications</Text>
-    </View>
-  );
+  return <Redirect href="/(tabs)" />;
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.light.background,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  title: { fontSize: 22, fontWeight: "bold" },
-  subtitle: { color: Colors.light.gray, marginTop: 8 },
-});

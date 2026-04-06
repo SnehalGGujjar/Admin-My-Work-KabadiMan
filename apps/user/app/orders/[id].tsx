@@ -6,6 +6,7 @@ import { AppButton } from '../../components/AppButton';
 import { AppHeader } from '../../components/AppHeader';
 import { ScreenContainer } from '../../components/ScreenContainer';
 import { Chip } from '../../components/ui/Chip';
+import { OTPDisplay } from '../../components/ui/OTPDisplay';
 import { Order, orderService } from '../../services/orderService';
 import { theme } from '../../utils/theme';
 
@@ -132,45 +133,29 @@ export default function OrderDetailsScreen() {
                     )}
                 </View>
 
+                {/* OTP Section */}
+                {order.otp && !['completed', 'cancelled'].includes(String(order.status).toLowerCase()) && (
+                    <View style={styles.otpCard}>
+                        <Text style={styles.otpCardTitle}>Verification PIN</Text>
+                        <Text style={styles.otpCardSub}>
+                            Share this PIN with the partner when they arrive to start the collection.
+                        </Text>
+                        <OTPDisplay otp={order.otp} />
+                    </View>
+                )}
+
                 {/* Action Buttons */}
                 <View style={styles.actions}>
-                    {['assigned', 'on_the_way', 'arrived'].includes(String(order.status).toLowerCase()) && (
-                        <>
-                            <AppButton
-                                title="Track Partner"
-                                onPress={() => {
-                                    if (!order.latitude || !order.longitude) {
-                                        alert("Tracking unavailable: No coordinates found for this order.");
-                                    } else {
-                                        router.push({
-                                            pathname: '/tracking' as any,
-                                            params: { orderId: String(orderId) },
-                                        });
-                                    }
-                                }}
-                                icon="location-outline"
-                                fullWidth
-                                style={styles.actionBtn}
-                            />
-                            <AppButton
-                                title="Contact Partner"
-                                onPress={() => alert("Opening dialer...")}
-                                variant="outline"
-                                icon="call-outline"
-                                fullWidth
-                                style={styles.actionBtn}
-                            />
-                        </>
+                    {['completed', 'invoice_submitted'].includes(String(order.status).toLowerCase()) && (
+                        <AppButton
+                            title="View Invoice"
+                            onPress={() => router.push(`/orders/${id}/invoice` as any)}
+                            variant="outline"
+                            icon="receipt-outline"
+                            fullWidth
+                            style={styles.actionBtn}
+                        />
                     )}
-
-                    <AppButton
-                        title="View Invoice"
-                        onPress={() => router.push(`/orders/${id}/invoice` as any)}
-                        variant="outline"
-                        icon="receipt-outline"
-                        fullWidth
-                        style={styles.actionBtn}
-                    />
                 </View>
             </ScreenContainer>
         </>
@@ -266,4 +251,25 @@ const styles = StyleSheet.create({
         gap: theme.spacing.md,
     },
     actionBtn: {},
+    otpCard: {
+        backgroundColor: theme.colors.surface,
+        borderRadius: theme.borderRadius.lg,
+        padding: theme.spacing.lg,
+        marginTop: theme.spacing.lg,
+        borderWidth: 1,
+        borderColor: theme.colors.primaryLight,
+        alignItems: 'center',
+    },
+    otpCardTitle: {
+        fontSize: theme.typography.sizes.md,
+        fontWeight: '700',
+        color: theme.colors.text,
+    },
+    otpCardSub: {
+        fontSize: theme.typography.sizes.sm,
+        color: theme.colors.textSecondary,
+        textAlign: 'center',
+        marginTop: 4,
+        marginBottom: 8,
+    },
 });

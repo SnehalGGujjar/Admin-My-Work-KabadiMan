@@ -113,6 +113,10 @@ def create_order(request):
         status="pending",
     )
 
+    otp = str(random.randint(1000, 9999))
+    order.otp = otp
+    order.otp_created_at = timezone.now()
+
     order.latitude = latitude
     order.longitude = longitude
     order.save()
@@ -276,22 +280,18 @@ def arrived(request, order_id):
         )
         return Response({"error": "Customer coordinates not available"}, status=400)
 
-    otp = str(random.randint(1000, 9999))
-
     order.status = "arrived"
     order.arrived_at = timezone.now()
-    order.otp = otp
-    order.otp_created_at = timezone.now()
     order.save()
 
     log_order_event(
         order_id,
         "ARRIVED",
         partner_id=partner.id if partner else None,
-        details=f"OTP: {otp}",
+        details="Partner arrived at location",
     )
 
-    return Response({"otp": otp, "message": "Arrived and OTP generated"})
+    return Response({"message": "Arrived at location"})
 
 
 # 5️⃣ OTP VERIFY
@@ -643,6 +643,8 @@ def get_tracking(request, order_id):
 def get_order(request, order_id):
     try:
         order = Order.objects.get(order_id=order_id)
+        
+        is_partner = Partner.objects.filter(phone=request.user.username).exists()
 
         items = []
         for item in order.orderitem_set.all():
@@ -674,7 +676,8 @@ def get_order(request, order_id):
                 "partner": order.assigned_partner.name
                 if order.assigned_partner
                 else None,
-                "otp": order.otp,
+                "otp": order.otp if not is_partner else None,
+                "otp_verified": order.otp_verified,
                 "latitude": order.latitude,
                 "longitude": order.longitude,
                 "partner_latitude": order.partner_latitude,
@@ -696,6 +699,7 @@ def get_order(request, order_id):
 def get_orders(request):
     user = request.user
     customer = Customer.objects.filter(phone=user.username).first()
+    is_partner = Partner.objects.filter(phone=request.user.username).exists()
 
     if customer:
         orders = Order.objects.filter(customer=customer).order_by("-created_at")
@@ -736,6 +740,8 @@ def get_orders(request):
                     "time_slot": order.time_slot,
                     "scheduled_date": order.pickup_date,
                     "status": order.status,
+                    "otp": order.otp if not is_partner else None,
+                    "otp_verified": order.otp_verified,
                     "created_at": order.created_at,
                     "latitude": order.latitude,
                     "longitude": order.longitude,
@@ -828,6 +834,7 @@ def get_assigned_orders(request):
                 "pickup_date": order.pickup_date,
                 "time_slot": order.time_slot,
                 "status": order.status,
+                "otp_verified": order.otp_verified,
                 "created_at": order.created_at,
                 "scheduled_date": order.pickup_date,
                 "latitude": order.latitude,

@@ -32,7 +32,10 @@ export default function HomeScreen() {
           partnerService.getOrderHistory("cancelled"),
         ]);
 
-      setOrders(availableOrders || []);
+      const pendingOnly = (availableOrders || []).filter(
+        (o: any) => String(o.status).toLowerCase() === "pending"
+      );
+      setOrders(pendingOnly);
 
       if (profile?.name) {
         setPartnerName(profile.name);

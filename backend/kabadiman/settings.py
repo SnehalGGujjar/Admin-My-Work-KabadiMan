@@ -124,9 +124,9 @@ WSGI_APPLICATION = 'kabadiman.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'kabadi_db',
+        'NAME': 'kabadiman_db',
         'USER': 'postgres',
-        'PASSWORD': '1234',
+        'PASSWORD': '542107',
         'HOST': '127.0.0.1',
         'PORT': '5432',
     }
