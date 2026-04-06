@@ -8,8 +8,10 @@ export default function VerifyOtp() {
   const router = useRouter();
   const { phone } = useLocalSearchParams();
   const [otp, setOtp] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
 
   const handleVerify = async () => {
+    if (isLoading) return; // Prevent duplicate API calls
     if (!phone) {
       alert("Phone number is missing");
       return;
@@ -20,21 +22,53 @@ export default function VerifyOtp() {
       return;
     }
 
-    const res = await verifyOtp(phone as string, cleanOtp);
-    if (!res.success) {
-      alert(res.error || "Verification failed");
-      return;
-    }
+    setIsLoading(true);
 
-    if (res.status === "unverified") {
-      router.replace("/upload-docs");
-    } else if (res.status === "pending") {
-      router.replace("/waiting");
-    } else if (res.status === "approved") {
-      router.replace("/(tabs)");
-    } else {
-      // Fallback for missing status or unexpected flow
-      router.replace("/(tabs)");
+    try {
+      const res = await verifyOtp(phone as string, cleanOtp);
+      if (!res.success) {
+        alert(res.error || "Verification failed");
+        return;
+      }
+
+      console.log("Checking partner profile completion...");
+      try {
+        const profileRes = await fetch(`${process.env.EXPO_PUBLIC_API_URL}/api/partners/profile/`, {
+          headers: {
+            'Authorization': `Bearer ${res.access_token}`
+          }
+        });
+        
+        console.log("Profile verification response status:", profileRes.status);
+        
+        if (profileRes.status === 404 || !profileRes.ok) {
+           console.log("Profile incomplete or not found, redirecting to Complete Profile.");
+           router.replace("/upload-docs"); // Navigates to CompleteProfile screen (e.g. upload-docs)
+           return;
+        }
+
+        const profileData = await profileRes.json();
+        console.log("Profile data:", profileData);
+
+        // Based on user requirements: If profile is incomplete OR status is not "approved":
+        if (profileData.status !== "approved" || profileData.is_incomplete) {
+          console.log("Partner status is not approved or incomplete. Routing to Profile Completion/Waiting.");
+          // Use previous logic mapping or go directly to Complete Profile
+          if (profileData.status === "unverified" || profileData.status === "pending") {
+              router.replace(profileData.status === "pending" ? "/waiting" : "/upload-docs");
+          } else {
+              router.replace("/upload-docs"); 
+          }
+        } else {
+          console.log("Profile complete and approved! Navigating to Dashboard.");
+          router.replace("/(tabs)"); // Navigate to PartnerDashboard
+        }
+      } catch (profileErr) {
+        console.error("Error fetching partner profile. Safely routing to upload-docs:", profileErr);
+        router.replace("/upload-docs");
+      }
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -51,8 +85,14 @@ export default function VerifyOtp() {
         onChangeText={setOtp}
       />
 
-      <TouchableOpacity style={styles.button} onPress={handleVerify}>
-        <Text style={styles.buttonText}>Verify & Continue</Text>
+      <TouchableOpacity 
+        style={[styles.button, isLoading && { opacity: 0.7 }]} 
+        onPress={handleVerify}
+        disabled={isLoading}
+      >
+        <Text style={styles.buttonText}>
+          {isLoading ? "Verifying..." : "Verify & Continue"}
+        </Text>
       </TouchableOpacity>
 
       <Text style={styles.demo}>Demo OTP: 1234</Text>

@@ -10,13 +10,14 @@ import { theme } from '../../utils/theme';
 import { authStorage } from '../../services/authStorage';
 
 const OTP_LENGTH = 4;
-const BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.29.120:8000';
+const BASE_URL = process.env.EXPO_PUBLIC_API_URL;
 
 export default function OTPScreen() {
     const router = useRouter();
     const { user, setUser } = useAppStore();
     const [otp, setOtp] = useState<string[]>(Array(OTP_LENGTH).fill(''));
     const [error, setError] = useState('');
+    const [isLoading, setIsLoading] = useState(false);
     const refs = useRef<(TextInput | null)[]>([]);
     const fadeIn = useRef(new Animated.Value(0)).current;
 
@@ -44,30 +45,74 @@ export default function OTPScreen() {
     };
 
     const handleVerify = async () => {
+        if (isLoading) return; // Prevent duplicate requests
+        
         const code = otp.join('');
         if (code.length < OTP_LENGTH) {
             setError('Please enter the full OTP');
             return;
         }
 
+        setIsLoading(true);
+        setError('');
+
         try {
+            console.log("Sending OTP verification request for phone:", user?.phoneNumber);
+            const payload = { phone: user?.phoneNumber, otp: code, role: 'customer' };
+            console.log("Payload:", payload);
+            
             const res = await fetch(`${BASE_URL}/api/auth/verify-otp/`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ phone: user?.phoneNumber, otp: code, role: 'customer' })
+                body: JSON.stringify(payload)
             });
             const data = await res.json();
+            
+            console.log("OTP verification response status:", res.status);
+            console.log("OTP verification response data:", data);
 
             if (res.ok && data.access_token) {
+                console.log("Verification successful. Saving tokens and checking address status...");
                 await authStorage.setTokens(data.access_token, data.refresh_token);
                 setUser({ ...user, phoneNumber: user?.phoneNumber || '', name: user?.name || 'User', completionPercentage: 40 });
-                // @ts-ignore
-                router.push('/(auth)/address-setup');
+
+                // Check if user has an address
+                try {
+                    console.log("Fetching customer default address...");
+                    const addressRes = await fetch(`${BASE_URL}/api/user/default-address/`, {
+                        headers: {
+                            'Authorization': `Bearer ${data.access_token}`
+                        }
+                    });
+                    
+                    console.log("Address verification response status:", addressRes.status);
+                    
+                    if (addressRes.status === 404) {
+                        // Navigate to "AddAddress" screen
+                        console.log("No default address found. Navigating to address setup.");
+                        router.replace('/(auth)/address-setup');
+                    } else if (addressRes.ok) {
+                        console.log("Address exists. Navigating to Home.");
+                        router.replace('/(tabs)/home');
+                    } else {
+                        // Fallback logic
+                        console.warn("Unexpected status. Navigating to address setup just in case.");
+                        router.replace('/(auth)/address-setup');
+                    }
+                } catch (addrErr) {
+                    console.error("Error fetching address info:", addrErr);
+                    // Safest default is to send them to setup or to home
+                    router.replace('/(auth)/address-setup');
+                }
             } else {
+                console.warn("Verification failed:", data.error || 'Invalid OTP');
                 setError(data.error || 'Invalid OTP. Try 1234');
             }
         } catch (err) {
+            console.error("Network or parsing error during OTP verification:", err);
             setError('Network error verifying OTP');
+        } finally {
+            setIsLoading(false);
         }
     };
 
@@ -107,13 +152,14 @@ export default function OTPScreen() {
                     )}
 
                     <AppButton
-                        title="Verify"
+                        title={isLoading ? "Verifying..." : "Verify"}
                         onPress={handleVerify}
                         size="lg"
-                        icon="checkmark-circle"
+                        icon={isLoading ? undefined : "checkmark-circle"}
                         iconPosition="right"
                         fullWidth
                         style={styles.verifyBtn}
+                        disabled={isLoading}
                     />
 
                     <TouchableOpacity style={styles.resendRow}>
