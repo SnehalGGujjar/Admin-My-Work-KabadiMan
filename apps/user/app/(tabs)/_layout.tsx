@@ -2,9 +2,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import React from 'react';
 import { Platform, StyleSheet } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { theme } from '../../utils/theme';
 
 export default function TabLayout() {
+    const { t } = useTranslation();
+
     return (
         <Tabs
             screenOptions={{
@@ -23,7 +26,7 @@ export default function TabLayout() {
             <Tabs.Screen
                 name="home"
                 options={{
-                    title: 'Home',
+                    title: t('home'),
                     tabBarIcon: ({ focused, color }) => (
                         <Ionicons
                             name={focused ? 'home' : 'home-outline'}
@@ -36,7 +39,7 @@ export default function TabLayout() {
             <Tabs.Screen
                 name="explore"
                 options={{
-                    title: 'Explore',
+                    title: t('explore'),
                     tabBarIcon: ({ focused, color }) => (
                         <Ionicons
                             name={focused ? 'compass' : 'compass-outline'}
@@ -49,7 +52,7 @@ export default function TabLayout() {
             <Tabs.Screen
                 name="profile"
                 options={{
-                    title: 'Profile',
+                    title: t('profile'),
                     tabBarIcon: ({ focused, color }) => (
                         <Ionicons
                             name={focused ? 'person' : 'person-outline'}

@@ -91,11 +91,11 @@ export default function ProfileScreen() {
 
             {/* Main Options */}
             <View style={styles.section}>
-                <Text style={styles.sectionLabel}>MAIN OPTIONS</Text>
+                <Text style={styles.sectionLabel}>{t('mainOptions')}</Text>
                 <View style={styles.card}>
                     {renderItem('cube-outline', t('pickupRequests'), () => router.push('/profile/pickup-requests' as any))}
                     {renderItem('gift-outline', t('referAndEarn'), () => router.push('/profile/refer-earn' as any))}
-                    {renderItem('card-outline', t('paymentMethods'), () => router.push('/profile/payments' as any))}
+                    {renderItem('wallet-outline', t('totalEarned'), () => router.push('/profile/total-earned' as any))}
                     {renderItem('location-outline', t('savedAddresses'), () => router.push('/profile/addresses' as any), false,
                         defaultAddress ? defaultAddress.address : undefined
                     )}
@@ -104,7 +104,7 @@ export default function ProfileScreen() {
 
             {/* Ratings */}
             <View style={styles.section}>
-                <Text style={styles.sectionLabel}>RATINGS</Text>
+                <Text style={styles.sectionLabel}>{t('ratingsSection')}</Text>
                 <View style={styles.card}>
                     {renderItem('star-outline', t('ratings'), () => router.push('/profile/ratings' as any), false)}
                 </View>
@@ -112,7 +112,7 @@ export default function ProfileScreen() {
 
             {/* Language */}
             <View style={styles.section}>
-                <Text style={styles.sectionLabel}>ACCOUNT SETTINGS</Text>
+                <Text style={styles.sectionLabel}>{t('accountSettings')}</Text>
                 <View style={styles.card}>
                     <LanguageSelector />
                 </View>
@@ -120,18 +120,18 @@ export default function ProfileScreen() {
 
             {/* Other Services */}
             <View style={styles.section}>
-                <Text style={styles.sectionLabel}>OTHER SERVICES</Text>
+                <Text style={styles.sectionLabel}>{t('otherServices')}</Text>
                 <View style={styles.card}>
                     {renderItem('business-outline', t('bulkScrap'), () => router.push('/profile/bulk-scrap' as any))}
-                    {renderItem('car-sport-outline', t('scrapVehiclePickup'), () => router.push('/profile/scrap-vehicle' as any), false)}
+                    {renderItem('car-sport-outline', t('scrapVehicle'), () => router.push('/profile/scrap-vehicle' as any), false)}
                 </View>
             </View>
 
             {/* Support */}
             <View style={styles.section}>
-                <Text style={styles.sectionLabel}>SUPPORT & MORE</Text>
+                <Text style={styles.sectionLabel}>{t('supportAndMore')}</Text>
                 <View style={styles.card}>
-                    {renderItem('chatbox-outline', t('giveFeedback'), () => router.push('/profile/ratings' as any))}
+                    {renderItem('chatbox-outline', t('feedback'), () => router.push('/profile/feedback' as any))}
                     {renderItem('help-circle-outline', t('helpAndSupport'), () => router.push('/profile/support' as any))}
                     {renderItem('shield-checkmark-outline', t('privacyPolicy'), () => router.push('/profile/privacy' as any))}
                     {renderItem('document-text-outline', t('termsAndConditions'), () => router.push('/profile/terms' as any), false)}

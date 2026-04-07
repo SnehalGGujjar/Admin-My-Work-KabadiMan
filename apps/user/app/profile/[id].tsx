@@ -12,38 +12,6 @@ export default function ProfileDetailScreen() {
     let content = <Text style={styles.placeholderText}>This content will be updated soon.</Text>;
 
     switch (id) {
-        case 'pickup-requests':
-            title = 'Pickup Requests';
-            content = <Text style={styles.placeholderText}>No previous pickup requests found.</Text>;
-            break;
-        case 'refer-earn':
-            title = 'Refer and Earn';
-            content = <Text style={styles.placeholderText}>Invite friends and earn rewards. Coming soon!</Text>;
-            break;
-        case 'payments':
-            title = 'Payment Methods';
-            content = <Text style={styles.placeholderText}>Manage your UPI and bank details here taking payments directly from partners.</Text>;
-            break;
-        case 'addresses':
-            title = 'Saved Addresses';
-            content = <Text style={styles.placeholderText}>Manage your residential and business pickup locations.</Text>;
-            break;
-        case 'ratings':
-            title = 'Rating & Feedback';
-            content = <Text style={styles.placeholderText}>Rate your latest pickup experience. Share feedback here.</Text>;
-            break;
-        case 'bulk-scrap':
-            title = 'Bulk Scrap';
-            content = <Text style={styles.placeholderText}>Are you a business or industry? Contact us for specialized bulk corporate scrap lifting rates.</Text>;
-            break;
-        case 'scrap-vehicle':
-            title = 'Scrap Vehicle Pickup';
-            content = <Text style={styles.placeholderText}>We handle environmentally safe vehicle scrapping. Schedule an evaluation.</Text>;
-            break;
-        case 'support':
-            title = 'Help & Support';
-            content = <Text style={styles.placeholderText}>Have an issue with your pickup? Reach out to our 24/7 support line.</Text>;
-            break;
         case 'privacy':
             title = 'Privacy Policy';
             content = (

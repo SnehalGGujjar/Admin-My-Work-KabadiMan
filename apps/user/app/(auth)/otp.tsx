@@ -72,38 +72,13 @@ export default function OTPScreen() {
             console.log("OTP verification response data:", data);
 
             if (res.ok && data.access_token) {
-                console.log("Verification successful. Saving tokens and checking address status...");
+                console.log("Verification successful. Saving tokens...");
                 await authStorage.setTokens(data.access_token, data.refresh_token);
-                setUser({ ...user, phoneNumber: user?.phoneNumber || '', name: user?.name || 'User', completionPercentage: 40 });
+                setUser({ ...user, phoneNumber: user?.phoneNumber || '', name: user?.name || '', completionPercentage: 30 });
 
-                // Check if user has an address
-                try {
-                    console.log("Fetching customer default address...");
-                    const addressRes = await fetch(`${BASE_URL}/api/user/default-address/`, {
-                        headers: {
-                            'Authorization': `Bearer ${data.access_token}`
-                        }
-                    });
-                    
-                    console.log("Address verification response status:", addressRes.status);
-                    
-                    if (addressRes.status === 404) {
-                        // Navigate to "AddAddress" screen
-                        console.log("No default address found. Navigating to address setup.");
-                        router.replace('/(auth)/address-setup');
-                    } else if (addressRes.ok) {
-                        console.log("Address exists. Navigating to Home.");
-                        router.replace('/(tabs)/home');
-                    } else {
-                        // Fallback logic
-                        console.warn("Unexpected status. Navigating to address setup just in case.");
-                        router.replace('/(auth)/address-setup');
-                    }
-                } catch (addrErr) {
-                    console.error("Error fetching address info:", addrErr);
-                    // Safest default is to send them to setup or to home
-                    router.replace('/(auth)/address-setup');
-                }
+                // Navigate to name entry screen
+                console.log("Navigating to name entry screen.");
+                router.replace('/(auth)/name-entry');
             } else {
                 console.warn("Verification failed:", data.error || 'Invalid OTP');
                 setError(data.error || 'Invalid OTP. Try 1234');

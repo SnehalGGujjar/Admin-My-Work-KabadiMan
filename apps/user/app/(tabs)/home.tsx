@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
 import React, { useCallback, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { AppButton } from '../../components/AppButton';
 import { AppCard } from '../../components/AppCard';
@@ -18,6 +19,7 @@ import { theme } from '../../utils/theme';
 
 
 export default function HomeScreen() {
+    const { t } = useTranslation();
     const router = useRouter();
     const { user } = useAppStore();
     const [orders, setOrders] = useState<Order[]>([]);
@@ -63,21 +65,21 @@ export default function HomeScreen() {
 
                     <View style={styles.heroHeader}>
                         <View>
-                            <Text style={styles.greeting}>Welcome back,</Text>
+                            <Text style={styles.greeting}>{t('welcomeBack')}</Text>
                             <Text style={styles.greetingName}>{firstName} 👋</Text>
                         </View>
                     </View>
 
                     <HeroBanner
-                        title="Turn Trash to Cash!"
-                        subtitle="Schedule a doorstep pickup and get the best market rates."
+                        title={t('turnTrashToCash')}
+                        subtitle={t('turnTrashToCashSub')}
                     />
                 </LinearGradient>
 
                 {/* CTA + Quick Actions */}
                 <Animated.View style={[styles.actions, { opacity: fadeIn }]}>
                     <AppButton
-                        title="CREATE PICKUP"
+                        title={t('createPickupUpper')}
                         onPress={() => router.push('/pickup/create' as any)}
                         size="lg"
                         icon="add-circle-outline"
@@ -87,9 +89,9 @@ export default function HomeScreen() {
 
                     <View style={styles.actionRow}>
                         {[
-                            { icon: 'time-outline' as const, label: 'CURRENT ORDERS', colors: theme.gradients.primaryDark, route: '/current-orders' },
-                            { icon: 'bar-chart-outline' as const, label: 'PRICING', colors: ['#FF9800', '#FFB74D'] as [string, string], route: '/pricing' },
-                            { icon: 'list-outline' as const, label: 'ALL ORDERS', colors: theme.gradients.hero as any, route: '/all-orders' },
+                            { icon: 'time-outline' as const, label: t('currentOrders'), colors: theme.gradients.primaryDark, route: '/current-orders' },
+                            { icon: 'bar-chart-outline' as const, label: t('pricing'), colors: ['#FF9800', '#FFB74D'] as [string, string], route: '/pricing' },
+                            { icon: 'list-outline' as const, label: t('allOrders'), colors: theme.gradients.hero as any, route: '/all-orders' },
                         ].map((action, index) => (
                             <TouchableOpacity
                                 key={index}
@@ -115,11 +117,11 @@ export default function HomeScreen() {
 
                 {/* Features */}
                 <View style={styles.section}>
-                    <SectionHeader title="Why recycle with us?" />
-                    <InfoCard icon="earth-outline" title="Eco Friendly" description="Safe disposal methods that protect the environment." />
-                    <InfoCard icon="cash-outline" title="Transparent Pricing" description="Best market rates calculated transparently." />
-                    <InfoCard icon="shield-checkmark-outline" title="Verified Partners" description="Only trusted and background-verified agents." />
-                    <InfoCard icon="time-outline" title="Real-time Updates" description="Get instant status updates on your pickup." />
+                    <SectionHeader title={t('whyRecycleTitle')} />
+                    <InfoCard icon="earth-outline" title={t('ecoFriendly')} description={t('ecoFriendlyDesc')} />
+                    <InfoCard icon="cash-outline" title={t('transparentPricing')} description={t('transparentPricingDesc')} />
+                    <InfoCard icon="shield-checkmark-outline" title={t('verifiedPartners')} description={t('verifiedPartnersDesc')} />
+                    <InfoCard icon="time-outline" title={t('realTimeUpdates')} description={t('realTimeUpdatesDesc')} />
                 </View>
 
                 <View style={{ height: theme.spacing.xxl }} />

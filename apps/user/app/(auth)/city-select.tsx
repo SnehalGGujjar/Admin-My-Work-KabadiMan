@@ -1,35 +1,77 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useRef } from 'react';
-import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { AppButton } from '../../components/AppButton';
 import { ScreenContainer } from '../../components/ScreenContainer';
 import { useAppStore } from '../../store';
 import { theme } from '../../utils/theme';
+import { useTranslation } from 'react-i18next';
+import { authStorage } from '../../services/authStorage';
 
-const CITIES = [
+const BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.29.120:8000';
+
+type CityData = { name: string; icon: string; status: 'active' | 'coming_soon' };
+
+const FALLBACK_CITIES: CityData[] = [
     { name: 'Belagavi', icon: '🏙️', status: 'active' },
     { name: 'Kolhapur', icon: '🌄', status: 'active' },
     { name: 'Dharwad', icon: '🌿', status: 'active' },
-    { name: 'Bangalore', icon: '🏢', status: 'active' },
-    { name: 'Pune', icon: '🏞️', status: 'coming_soon' },
-    { name: 'Mumbai', icon: '🌊', status: 'coming_soon' },
 ];
 
 export default function CitySelectScreen() {
+    const { t } = useTranslation();
     const router = useRouter();
     const { selectedCity, setSelectedCity, completeOnboarding } = useAppStore();
     const fadeIn = useRef(new Animated.Value(0)).current;
+    const [checking, setChecking] = useState(false);
+    const [cities, setCities] = useState<CityData[]>(FALLBACK_CITIES);
 
     useEffect(() => {
         Animated.timing(fadeIn, { toValue: 1, duration: 400, useNativeDriver: true }).start();
+        loadCities();
     }, [fadeIn]);
 
-    const handleContinue = () => {
-        if (selectedCity) {
-            completeOnboarding();
+    const loadCities = async () => {
+        try {
+            const res = await fetch(`${BASE_URL}/api/locations/cities/`);
+            if (res.ok) {
+                const data = await res.json();
+                if (data && data.length > 0) {
+                    setCities(data);
+                }
+            }
+        } catch (err) {
+            console.warn('Failed to dynamically fetch cities, using fallbacks.');
+        }
+    };
+
+    const handleContinue = async () => {
+        if (!selectedCity) return;
+
+        setChecking(true);
+        try {
+            const accessToken = await authStorage.getAccessToken();
+            const addressRes = await fetch(`${BASE_URL}/api/locations/default-address/`, {
+                headers: { 'Authorization': `Bearer ${accessToken}` },
+            });
+
+            if (addressRes.ok) {
+                // Address exists, go to home
+                completeOnboarding();
+                // @ts-ignore
+                router.replace('/(tabs)/home');
+            } else {
+                // No address, go to address setup
+                // @ts-ignore
+                router.replace('/(auth)/address-setup');
+            }
+        } catch (err) {
+            console.error('Error checking address:', err);
             // @ts-ignore
-            router.replace('/(tabs)/home');
+            router.replace('/(auth)/address-setup');
+        } finally {
+            setChecking(false);
         }
     };
 
@@ -38,11 +80,11 @@ export default function CitySelectScreen() {
             <Animated.View style={{ opacity: fadeIn }}>
                 <View style={styles.header}>
                     <Ionicons name="location" size={28} color={theme.colors.primary} />
-                    <Text style={styles.title}>Select your city</Text>
+                    <Text style={styles.title}>{t('selectCity')}</Text>
                     <Text style={styles.subtitle}>Choose the city where you want scrap pickup service.</Text>
                 </View>
 
-                {CITIES.map((city) => {
+                {cities.map((city) => {
                     const isActive = city.status === 'active';
                     const isSelected = selectedCity === city.name;
                     return (
@@ -76,9 +118,10 @@ export default function CitySelectScreen() {
                 })}
 
                 <AppButton
-                    title="Continue"
+                    title={t('continueButton')}
                     onPress={handleContinue}
-                    disabled={!selectedCity}
+                    disabled={!selectedCity || checking}
+                    loading={checking}
                     size="lg"
                     icon="arrow-forward"
                     iconPosition="right"

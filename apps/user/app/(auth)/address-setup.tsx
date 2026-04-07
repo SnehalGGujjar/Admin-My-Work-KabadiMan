@@ -7,12 +7,16 @@ import { AppHeader } from '../../components/AppHeader';
 import { ScreenContainer } from '../../components/ScreenContainer';
 import { theme } from '../../utils/theme';
 import { authStorage } from '../../services/authStorage';
+import { useAppStore } from '../../store';
+import { useTranslation } from 'react-i18next';
 import * as ExpoLocation from 'expo-location';
 
 const BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.29.120:8000';
 
 export default function AddressSetupScreen() {
+    const { t } = useTranslation();
     const router = useRouter();
+    const { selectedCity, completeOnboarding } = useAppStore();
     const [flatNo, setFlatNo] = useState('');
     const [street, setStreet] = useState('');
     const [landmark, setLandmark] = useState('');
@@ -23,7 +27,7 @@ export default function AddressSetupScreen() {
     const handleSubmit = async () => {
         setErrorMsg('');
         if (!flatNo.trim() || !street.trim()) {
-            setErrorMsg('Flat No and Street are firmly required.');
+            setErrorMsg(t('addressFlatStreetRequired'));
             return;
         }
 
@@ -44,7 +48,7 @@ export default function AddressSetupScreen() {
 
             const accessToken = await authStorage.getAccessToken();
             if (!accessToken) {
-                setErrorMsg('Authentication error. Please log in again.');
+                setErrorMsg(t('authError'));
                 setLoading(false);
                 return;
             }
@@ -59,21 +63,23 @@ export default function AddressSetupScreen() {
                     full_address: flatNo && street ? `${flatNo}, ${street}` : flatNo || street,
                     landmark: landmark,
                     pincode: pincode,
+                    city: selectedCity || '',
                     latitude: latitude,
                     longitude: longitude
                 })
             });
 
             if (response.ok) {
+                completeOnboarding();
                 // @ts-ignore
-                router.push('/(auth)/city-select');
+                router.replace('/(tabs)/home');
             } else {
                 const data = await response.json();
-                setErrorMsg(data.error || 'Failed to save address.');
+                setErrorMsg(data.error || t('addressSaveFailed'));
             }
         } catch (error) {
             console.error(error);
-            setErrorMsg('Network error. Could not save address.');
+            setErrorMsg(t('networkError'));
         } finally {
             setLoading(false);
         }
@@ -81,12 +87,12 @@ export default function AddressSetupScreen() {
 
     return (
         <>
-            <AppHeader title="Setup Address" showBack />
+            <AppHeader title={t('setupAddress')} showBack />
             <ScreenContainer contentContainerStyle={styles.container}>
                 <View style={styles.headerArea}>
-                    <Text style={styles.title}>Where are you located?</Text>
+                    <Text style={styles.title}>{t('whereAreYou')}</Text>
                     <Text style={styles.subtitle}>
-                        We use this to quickly schedule pickups without asking you every time.
+                        {t('addressSetupSubtitle')}
                     </Text>
                 </View>
 
@@ -100,28 +106,28 @@ export default function AddressSetupScreen() {
                 <View style={styles.form}>
                     <TextInput
                         style={styles.input}
-                        placeholder="Flat / House No. / Building *"
+                        placeholder={t('flatNoPlaceholder')}
                         placeholderTextColor={theme.colors.textTertiary}
                         value={flatNo}
                         onChangeText={setFlatNo}
                     />
                     <TextInput
                         style={styles.input}
-                        placeholder="Street / Colony / Area *"
+                        placeholder={t('streetPlaceholder')}
                         placeholderTextColor={theme.colors.textTertiary}
                         value={street}
                         onChangeText={setStreet}
                     />
                     <TextInput
                         style={styles.input}
-                        placeholder="Landmark (Optional)"
+                        placeholder={t('landmarkPlaceholder')}
                         placeholderTextColor={theme.colors.textTertiary}
                         value={landmark}
                         onChangeText={setLandmark}
                     />
                     <TextInput
                         style={styles.input}
-                        placeholder="Pincode (Optional)"
+                        placeholder={t('pincodePlaceholder')}
                         placeholderTextColor={theme.colors.textTertiary}
                         value={pincode}
                         onChangeText={setPincode}
@@ -132,12 +138,12 @@ export default function AddressSetupScreen() {
                 <View style={styles.gpsNoteBox}>
                     <Ionicons name="location-outline" size={24} color={theme.colors.primary} />
                     <Text style={styles.gpsNoteText}>
-                        Your exact GPS coordinates will be captured seamlessly to ensure accurate partner navigation.
+                        {t('gpsNote')}
                     </Text>
                 </View>
 
                 <AppButton
-                    title="Save & Proceed"
+                    title={t('saveProceed')}
                     onPress={handleSubmit}
                     loading={loading}
                     size="lg"

@@ -6,7 +6,7 @@ import { theme } from '../utils/theme';
 
 export const LanguageSelector = () => {
     const { language, setLanguage } = useAppStore();
-    const { i18n } = useTranslation();
+    const { i18n, t } = useTranslation();
 
     const handleLanguageChange = (lang: SupportedLanguage) => {
         setLanguage(lang);
@@ -22,7 +22,7 @@ export const LanguageSelector = () => {
 
     return (
         <View style={styles.container}>
-            <Text style={styles.title}>App Language</Text>
+            <Text style={styles.title}>{t('appLanguage')}</Text>
             <View style={styles.row}>
                 {languages.map((l) => (
                     <TouchableOpacity

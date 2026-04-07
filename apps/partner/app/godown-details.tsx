@@ -79,7 +79,7 @@ export default function GodownDetailsScreen() {
             style={[styles.input, { height: 120, textAlignVertical: "top" }]}
             value={godownAddress}
             onChangeText={setGodownAddress}
-            placeholder="Enter your godown full address (e.g. 123, Industrial Area, Mumbai)"
+            placeholder="Enter your godown full address (e.g. 123, Industrial Area, City)"
             multiline
           />
         </View>
