@@ -5,19 +5,21 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  TextInput,
-  Alert,
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
 } from "react-native";
 import { Colors } from "../../constants/theme";
-import { fetchPrices, submitPriceUpdate } from "../../services/pricingService";
+import { fetchPrices } from "../../services/pricingService";
 
 type PriceItem = {
   id: number;
   name: string;
-  price_per_kg: number;
+  price_type: 'kg' | 'piece' | 'range';
+  user_price: number;
+  user_price_min: number | null;
+  user_price_max: number | null;
+  partner_price: number | null;
+  partner_price_min: number | null;
+  partner_price_max: number | null;
 };
 
 type Category = {
@@ -28,10 +30,8 @@ type Category = {
 
 export default function PricingScreen() {
   const [categories, setCategories] = useState<Category[]>([]);
-  const [editedPrices, setEditedPrices] = useState<Record<number, number>>({});
   const [expandedCategory, setExpandedCategory] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     loadPrices();
@@ -41,63 +41,10 @@ export default function PricingScreen() {
     try {
       const data = await fetchPrices();
       setCategories(data || []);
-      // Initialize edited prices with current values
-      const initial: Record<number, number> = {};
-      (data || []).forEach((cat: Category) => {
-        cat.items.forEach((item: PriceItem) => {
-          initial[item.id] = item.price_per_kg;
-        });
-      });
-      setEditedPrices(initial);
     } catch (error) {
       console.error("Failed to load prices:", error);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const updatePrice = (itemId: number, value: string) => {
-    const numValue = parseFloat(value) || 0;
-    setEditedPrices((prev) => ({ ...prev, [itemId]: numValue }));
-  };
-
-  const hasChanges = (): boolean => {
-    for (const cat of categories) {
-      for (const item of cat.items) {
-        if (editedPrices[item.id] !== item.price_per_kg) return true;
-      }
-    }
-    return false;
-  };
-
-  const handleSubmit = async () => {
-    if (!hasChanges()) {
-      Alert.alert("No Changes", "No prices have been modified.");
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const updatedPrices: { id: number; name: string; price_per_kg: number }[] = [];
-
-      for (const cat of categories) {
-        for (const item of cat.items) {
-          if (editedPrices[item.id] !== item.price_per_kg) {
-            updatedPrices.push({
-              id: item.id,
-              name: item.name,
-              price_per_kg: editedPrices[item.id],
-            });
-          }
-        }
-      }
-
-      await submitPriceUpdate(updatedPrices);
-      Alert.alert("Success", "Price update request submitted for admin approval.");
-    } catch (error) {
-      Alert.alert("Error", "Failed to submit price changes.");
-    } finally {
-      setSubmitting(false);
     }
   };
 
@@ -114,11 +61,20 @@ export default function PricingScreen() {
       Metal: "🔩",
       Glass: "🍾",
       "E-waste": "💻",
+      "E-Waste": "💻",
       Cardboard: "📦",
       Rubber: "🛞",
       Textile: "👕",
+      Battery: "🔋"
     };
     return map[name] || "📦";
+  };
+
+  const formatPrice = (price: number, min: number | null, max: number | null, type: string) => {
+    if (type === 'range' && min !== null && max !== null) {
+      return `₹${min} - ₹${max}`;
+    }
+    return `₹${price}`;
   };
 
   if (loading) {
@@ -130,94 +86,86 @@ export default function PricingScreen() {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1 }}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <ScrollView style={styles.container}>
-        <Text style={styles.header}>Scrap Rates</Text>
-        <Text style={styles.subheader}>
-          Edit prices and submit for admin approval
-        </Text>
+    <ScrollView style={styles.container}>
+      <Text style={styles.header}>Scrap Rates</Text>
+      <Text style={styles.subheader}>
+        View current item rates and your margins
+      </Text>
 
-        {categories.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <Text style={styles.emptyText}>No pricing data available</Text>
-            <Text style={styles.emptySubtext}>
-              Contact admin to set up scrap categories
-            </Text>
-          </View>
-        ) : (
-          categories.map((cat) => (
-            <View key={cat.category_id} style={styles.categoryCard}>
-              {/* Category Header */}
-              <TouchableOpacity
-                style={styles.categoryHeader}
-                onPress={() => toggleCategory(cat.category)}
-              >
-                <View style={styles.categoryLeft}>
-                  <Text style={styles.categoryIcon}>
-                    {getCategoryIcon(cat.category)}
-                  </Text>
-                  <Text style={styles.categoryName}>{cat.category}</Text>
-                  <Text style={styles.itemCount}>
-                    ({cat.items.length} items)
-                  </Text>
-                </View>
-                <Text style={styles.expandIcon}>
-                  {expandedCategory === cat.category ? "▼" : "▶"}
+      {categories.length === 0 ? (
+        <View style={styles.emptyCard}>
+          <Text style={styles.emptyText}>No pricing data available</Text>
+          <Text style={styles.emptySubtext}>
+            Contact admin to set up scrap categories
+          </Text>
+        </View>
+      ) : (
+        categories.map((cat) => (
+          <View key={cat.category_id} style={styles.categoryCard}>
+            <TouchableOpacity
+              style={styles.categoryHeader}
+              onPress={() => toggleCategory(cat.category)}
+            >
+              <View style={styles.categoryLeft}>
+                <Text style={styles.categoryIcon}>
+                  {getCategoryIcon(cat.category)}
                 </Text>
-              </TouchableOpacity>
+                <Text style={styles.categoryName}>{cat.category}</Text>
+                <Text style={styles.itemCount}>
+                  ({cat.items.length} items)
+                </Text>
+              </View>
+              <Text style={styles.expandIcon}>
+                {expandedCategory === cat.category ? "▼" : "▶"}
+              </Text>
+            </TouchableOpacity>
 
-              {/* Items (expanded) */}
-              {expandedCategory === cat.category &&
-                cat.items.map((item) => (
+            {expandedCategory === cat.category &&
+              cat.items.map((item) => {
+                const uPrice = formatPrice(item.user_price, item.user_price_min, item.user_price_max, item.price_type);
+                const pPriceRaw = item.partner_price || 0;
+                const pPriceMin = item.partner_price_min;
+                const pPriceMax = item.partner_price_max;
+                const pPrice = formatPrice(pPriceRaw, pPriceMin, pPriceMax, item.price_type);
+                
+                // Calculate simple margin display
+                let marginDisplay = "₹0";
+                if (item.price_type === 'range') {
+                  const mMin = (item.user_price_min || 0) - (pPriceMin || 0);
+                  const mMax = (item.user_price_max || 0) - (pPriceMax || 0);
+                  marginDisplay = `₹${mMin.toFixed(0)} - ₹${mMax.toFixed(0)}`;
+                } else {
+                  const margin = item.user_price - pPriceRaw;
+                  marginDisplay = `₹${margin.toFixed(0)}`;
+                }
+
+                return (
                   <View key={item.id} style={styles.itemRow}>
                     <Text style={styles.itemName}>{item.name}</Text>
 
-                    <View style={styles.priceInputContainer}>
-                      <Text style={styles.rupeeSign}>₹</Text>
-                      <TextInput
-                        style={[
-                          styles.priceInput,
-                          editedPrices[item.id] !== item.price_per_kg &&
-                            styles.priceInputModified,
-                        ]}
-                        keyboardType="numeric"
-                        value={String(editedPrices[item.id] ?? item.price_per_kg)}
-                        onChangeText={(val) => updatePrice(item.id, val)}
-                      />
-                      <Text style={styles.unitText}>/kg</Text>
+                    <View style={styles.ratesContainer}>
+                       <View style={styles.rateCol}>
+                         <Text style={styles.rateLabel}>User Price</Text>
+                         <Text style={styles.rateValue}>{uPrice}/{item.price_type}</Text>
+                       </View>
+                       <View style={styles.rateCol}>
+                         <Text style={styles.rateLabel}>Partner Price</Text>
+                         <Text style={[styles.rateValue, { color: Colors.light.primary }]}>{pPrice}/{item.price_type}</Text>
+                       </View>
+                       <View style={styles.rateCol}>
+                         <Text style={styles.rateLabel}>Margin</Text>
+                         <Text style={[styles.rateValue, { color: '#10B981' }]}>{marginDisplay}/{item.price_type}</Text>
+                       </View>
                     </View>
                   </View>
-                ))}
-            </View>
-          ))
-        )}
+                );
+              })}
+          </View>
+        ))
+      )}
 
-        {/* Submit Button */}
-        {categories.length > 0 && (
-          <TouchableOpacity
-            style={[
-              styles.submitBtn,
-              !hasChanges() && styles.submitBtnDisabled,
-            ]}
-            onPress={handleSubmit}
-            disabled={submitting || !hasChanges()}
-          >
-            {submitting ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={styles.submitBtnText}>
-                📤 Submit Price Changes
-              </Text>
-            )}
-          </TouchableOpacity>
-        )}
-
-        <View style={{ height: 30 }} />
-      </ScrollView>
-    </KeyboardAvoidingView>
+      <View style={{ height: 30 }} />
+    </ScrollView>
   );
 }
 
@@ -238,8 +186,6 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     marginTop: 4,
   },
-
-  // Category Card
   categoryCard: {
     backgroundColor: Colors.light.card,
     borderRadius: 14,
@@ -272,12 +218,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Colors.light.gray,
   },
-
-  // Item Row
   itemRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderTopWidth: 1,
@@ -285,60 +226,31 @@ const styles = StyleSheet.create({
   },
   itemName: {
     fontSize: 15,
-    fontWeight: "500",
+    fontWeight: "600",
+    marginBottom: 8,
+  },
+  ratesContainer: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    backgroundColor: "#F9FAFB",
+    padding: 10,
+    borderRadius: 8,
+  },
+  rateCol: {
+    alignItems: "center",
     flex: 1,
   },
-  priceInputContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#F9FAFB",
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    paddingHorizontal: 8,
-  },
-  rupeeSign: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: Colors.light.primary,
-    marginRight: 2,
-  },
-  priceInput: {
-    fontSize: 16,
-    fontWeight: "600",
-    paddingVertical: 8,
-    paddingHorizontal: 4,
-    minWidth: 50,
-    textAlign: "center",
-  },
-  priceInputModified: {
-    color: Colors.light.primary,
-    backgroundColor: "#ECFDF5",
-  },
-  unitText: {
-    fontSize: 13,
+  rateLabel: {
+    fontSize: 11,
     color: Colors.light.gray,
-    marginLeft: 2,
+    marginBottom: 2,
+    textTransform: "uppercase",
   },
-
-  // Submit
-  submitBtn: {
-    backgroundColor: Colors.light.primary,
-    padding: 16,
-    borderRadius: 12,
-    alignItems: "center",
-    marginTop: 12,
-  },
-  submitBtnDisabled: {
-    opacity: 0.5,
-  },
-  submitBtnText: {
-    color: "#fff",
+  rateValue: {
+    fontSize: 13,
     fontWeight: "700",
-    fontSize: 16,
+    color: "#374151"
   },
-
-  // Empty
   emptyCard: {
     backgroundColor: Colors.light.card,
     borderRadius: 14,

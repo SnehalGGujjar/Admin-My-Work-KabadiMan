@@ -53,7 +53,7 @@ export default function NameEntryScreen() {
                 completionPercentage: 50,
             });
 
-            router.replace('/(auth)/city-select');
+            router.push('/(auth)/city-select');
         } catch (e) {
             console.error('Failed to save name:', e);
             setError('Failed to save. Please try again.');

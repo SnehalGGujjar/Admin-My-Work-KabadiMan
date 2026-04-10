@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -7,38 +7,87 @@ import {
   TouchableOpacity,
   FlatList,
   Alert,
+  ActivityIndicator,
 } from "react-native";
 import { Colors } from "../constants/theme";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { submitInvoice } from "../services/orderService";
+import { fetchPrices } from "../services/pricingService";
 
-const categories = [
-  { name: "Plastic" },
-  { name: "Paper" },
-  { name: "Metal" },
-  { name: "E-waste" },
-  { name: "Newspaper" },
-  { name: "Cardboard" },
-  { name: "Glass" },
-  { name: "Other" },
-];
+type PriceItem = {
+  id: number;
+  name: string;
+  price_type: 'kg' | 'piece' | 'range';
+  user_price: number;
+  user_price_min: number | null;
+  user_price_max: number | null;
+  partner_price: number | null;
+  partner_price_min: number | null;
+  partner_price_max: number | null;
+};
+
+type Category = {
+  category: string;
+  category_id: number;
+  items: PriceItem[];
+};
 
 export default function CollectionScreen() {
   const router = useRouter();
   const { orderId } = useLocalSearchParams<{ orderId: string }>();
   const currentOrderId = orderId || "0";
 
-  const [selected, setSelected] = useState(categories[0]);
-  const [weight, setWeight] = useState("");
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [selectedCat, setSelectedCat] = useState<Category | null>(null);
+  const [selectedItem, setSelectedItem] = useState<PriceItem | null>(null);
+  
+  const [inputValue, setInputValue] = useState("");
   const [items, setItems] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    loadPrices();
+  }, []);
+
+  const loadPrices = async () => {
+    try {
+      const data = await fetchPrices();
+      setCategories(data || []);
+      if (data && data.length > 0) {
+        setSelectedCat(data[0]);
+        if (data[0].items.length > 0) {
+          setSelectedItem(data[0].items[0]);
+        }
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCatSelect = (cat: Category) => {
+    setSelectedCat(cat);
+    if (cat.items.length > 0) {
+      setSelectedItem(cat.items[0]);
+    } else {
+      setSelectedItem(null);
+    }
+  };
 
   const addItem = () => {
-    if (!weight || Number(weight) <= 0) {
-      Alert.alert("Error", "Enter a valid weight");
+    if (!selectedItem) {
+      Alert.alert("Error", "Please select an item");
       return;
     }
-    setItems([...items, { scrap_type: selected.name, weight: Number(weight) }]);
-    setWeight("");
+    const numVal = Number(inputValue);
+    if (!inputValue || isNaN(numVal) || numVal <= 0) {
+      Alert.alert("Error", "Enter a valid number");
+      return;
+    }
+
+    setItems([...items, { scrap_type: selectedItem.name, weight: numVal }]);
+    setInputValue("");
   };
 
   const removeItem = (index: number) => {
@@ -61,6 +110,22 @@ export default function CollectionScreen() {
     }
   };
 
+  if (loading) {
+    return (
+      <View style={[styles.container, { justifyContent: "center", alignItems: "center" }]}>
+        <ActivityIndicator size="large" color={Colors.light.primary} />
+      </View>
+    );
+  }
+
+  const getPlaceholder = () => {
+    if (!selectedItem) return "Value";
+    if (selectedItem.price_type === 'kg') return "Enter weight (kg)";
+    if (selectedItem.price_type === 'piece') return "Enter quantity (pieces)";
+    if (selectedItem.price_type === 'range') return "Enter final amount (₹)";
+    return "Enter value";
+  };
+
   return (
     <View style={styles.container}>
       <TouchableOpacity onPress={() => router.back()}>
@@ -76,38 +141,65 @@ export default function CollectionScreen() {
       <View style={styles.row}>
         {categories.map((c) => (
           <TouchableOpacity
-            key={c.name}
+            key={c.category_id}
             style={[
               styles.categoryBtn,
-              selected.name === c.name && styles.activeCategory,
+              selectedCat?.category_id === c.category_id && styles.activeCategory,
             ]}
-            onPress={() => setSelected(c)}
+            onPress={() => handleCatSelect(c)}
           >
             <Text
               style={[
                 styles.categoryText,
-                selected.name === c.name && styles.activeCategoryText,
+                selectedCat?.category_id === c.category_id && styles.activeCategoryText,
               ]}
             >
-              {c.name}
+              {c.category}
             </Text>
           </TouchableOpacity>
         ))}
       </View>
 
-      {/* Weight Input */}
-      <View style={styles.inputRow}>
-        <TextInput
-          style={styles.input}
-          placeholder="Enter weight (kg)"
-          keyboardType="numeric"
-          value={weight}
-          onChangeText={setWeight}
-        />
-        <TouchableOpacity style={styles.addBtn} onPress={addItem}>
-          <Text style={styles.addBtnText}>+ Add</Text>
-        </TouchableOpacity>
-      </View>
+      {/* Item Selector */}
+      {selectedCat && selectedCat.items.length > 0 && (
+        <View style={styles.row}>
+          {selectedCat.items.map((item) => (
+            <TouchableOpacity
+              key={item.id}
+              style={[
+                styles.itemBtn,
+                selectedItem?.id === item.id && styles.activeItemBtn,
+              ]}
+              onPress={() => setSelectedItem(item)}
+            >
+              <Text
+                style={[
+                  styles.itemBtnText,
+                  selectedItem?.id === item.id && styles.activeItemBtnText,
+                ]}
+              >
+                {item.name}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+
+      {/* Input */}
+      {selectedItem && (
+        <View style={styles.inputRow}>
+          <TextInput
+            style={styles.input}
+            placeholder={getPlaceholder()}
+            keyboardType="numeric"
+            value={inputValue}
+            onChangeText={setInputValue}
+          />
+          <TouchableOpacity style={styles.addBtn} onPress={addItem}>
+            <Text style={styles.addBtnText}>+ Add</Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* Added Items */}
       <FlatList
@@ -117,7 +209,7 @@ export default function CollectionScreen() {
           <View style={styles.itemCard}>
             <View>
               <Text style={styles.itemName}>{item.scrap_type}</Text>
-              <Text style={styles.itemWeight}>{item.weight} kg</Text>
+              <Text style={styles.itemWeight}>{item.weight}</Text>
             </View>
             <TouchableOpacity onPress={() => removeItem(index)}>
               <Text style={styles.removeBtn}>✕</Text>
@@ -133,8 +225,7 @@ export default function CollectionScreen() {
       {items.length > 0 && (
         <TouchableOpacity style={styles.submitBtn} onPress={handleProceed}>
           <Text style={styles.submitBtnText}>
-            Submit {items.length} item{items.length > 1 ? "s" : ""} & Get
-            Invoice
+            Submit {items.length} item{items.length > 1 ? "s" : ""} & Get Invoice
           </Text>
         </TouchableOpacity>
       )}
@@ -187,10 +278,31 @@ const styles = StyleSheet.create({
   activeCategoryText: {
     color: "#fff",
   },
+  itemBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: "#ddd",
+    borderRadius: 16,
+    backgroundColor: "#fff",
+  },
+  activeItemBtn: {
+    backgroundColor: "#ECFDF5",
+    borderColor: '#10B981',
+  },
+  itemBtnText: {
+    fontSize: 12,
+    color: "#4B5563",
+  },
+  activeItemBtnText: {
+    color: '#10B981',
+    fontWeight: "600",
+  },
   inputRow: {
     flexDirection: "row",
     gap: 10,
     marginBottom: 16,
+    marginTop: 8,
   },
   input: {
     flex: 1,

@@ -64,12 +64,12 @@ export default function CitySelectScreen() {
             } else {
                 // No address, go to address setup
                 // @ts-ignore
-                router.replace('/(auth)/address-setup');
+                router.push('/(auth)/address-setup');
             }
         } catch (err) {
             console.error('Error checking address:', err);
             // @ts-ignore
-            router.replace('/(auth)/address-setup');
+            router.push('/(auth)/address-setup');
         } finally {
             setChecking(false);
         }

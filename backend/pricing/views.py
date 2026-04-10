@@ -1,45 +1,69 @@
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from .models import ScrapCategory, ScrapPrice, PriceUpdateRequest
+from .models import ScrapCategory, ScrapItem, PartnerScrapPrice
 from partners.models import Partner
 
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
-def get_prices(request):
+def get_user_prices(request):
     categories = ScrapCategory.objects.all()
     data = []
+
     for cat in categories:
         items = []
-        for price in cat.prices.all():
+        for item in cat.items.filter(is_active=True):
             items.append({
-                'id': price.id,
-                'name': price.name or cat.name,
-                'price_per_kg': price.price_per_kg,
+                'id': item.id,
+                'name': item.name,
+                'price_type': item.price_type,
+                'user_price': float(item.user_price),
+                'user_price_min': float(item.user_price_min) if item.user_price_min else None,
+                'user_price_max': float(item.user_price_max) if item.user_price_max else None,
             })
-        data.append({
-            'category': cat.name,
-            'category_id': cat.id,
-            'items': items,
-        })
+        
+        if items:
+            data.append({
+                'category': cat.name,
+                'category_id': cat.id,
+                'items': items,
+            })
     return Response(data)
 
-
-@api_view(['POST'])
+@api_view(['GET'])
 @permission_classes([IsAuthenticated])
-def submit_price_update(request):
+def get_partner_prices(request):
     partner = Partner.objects.filter(phone=request.user.username).first()
     if not partner:
         return Response({"error": "Partner not found"}, status=404)
 
-    updated_prices = request.data.get('updated_prices', [])
-    if not updated_prices:
-        return Response({"error": "No prices provided"}, status=400)
+    categories = ScrapCategory.objects.all()
+    data = []
 
-    PriceUpdateRequest.objects.create(
-        partner=partner,
-        updated_prices=updated_prices,
-    )
+    for cat in categories:
+        items = []
+        for item in cat.items.filter(is_active=True):
+            custom_price_obj = PartnerScrapPrice.objects.filter(partner=partner, scrap_item=item).first()
 
-    return Response({"message": "Price update request submitted for admin approval"})
+            if custom_price_obj:
+                items.append({
+                    'id': item.id,
+                    'name': item.name,
+                    'price_type': custom_price_obj.price_type,
+                    'user_price': float(item.user_price),
+                    'user_price_min': float(item.user_price_min) if item.user_price_min else None,
+                    'user_price_max': float(item.user_price_max) if item.user_price_max else None,
+                    'partner_price': float(custom_price_obj.price) if custom_price_obj.price else None,
+                    'partner_price_min': float(custom_price_obj.price_min) if custom_price_obj.price_min else None,
+                    'partner_price_max': float(custom_price_obj.price_max) if custom_price_obj.price_max else None,
+                })
+        
+        if items:
+            data.append({
+                'category': cat.name,
+                'category_id': cat.id,
+                'items': items,
+            })
+    return Response(data)
+

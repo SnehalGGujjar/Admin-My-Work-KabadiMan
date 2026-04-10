@@ -368,7 +368,7 @@ def start_collection(request, order_id):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def submit_invoice(request, order_id):
-    from pricing.models import ScrapPrice
+    from pricing.models import ScrapItem, PartnerScrapPrice
 
     try:
         order = Order.objects.get(order_id=order_id)
@@ -409,13 +409,22 @@ def submit_invoice(request, order_id):
         if weight <= 0:
             continue
 
-        scrap_price_obj = ScrapPrice.objects.filter(
-            category__name__iexact=scrap_type
+        scrap_item_obj = ScrapItem.objects.filter(
+            name__iexact=scrap_type
         ).first()
-        base_price = scrap_price_obj.price_per_kg if scrap_price_obj else 0.0
+        
+        if not scrap_item_obj:
+            scrap_item_obj = ScrapItem.objects.filter(
+                category__name__iexact=scrap_type
+            ).first()
 
-        partner_price = base_price * 1.2
-        customer_price = base_price
+        partner_price = 0.0
+        customer_price = float(scrap_item_obj.user_price) if scrap_item_obj else 0.0
+
+        if partner and scrap_item_obj:
+            custom_p_price = PartnerScrapPrice.objects.filter(partner=partner, scrap_item=scrap_item_obj).first()
+            if custom_p_price and custom_p_price.price:
+                partner_price = float(custom_p_price.price)
 
         total_partner_price = partner_price * weight
         total_cust_price = customer_price * weight
@@ -428,7 +437,7 @@ def submit_invoice(request, order_id):
             scrap_type=scrap_type,
             defaults={
                 "weight": weight,
-                "price_per_kg": base_price,
+                "price_per_kg": customer_price,
                 "total_price": total_cust_price,
             },
         )
