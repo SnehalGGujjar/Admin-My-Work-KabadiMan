@@ -20,6 +20,20 @@ export const Colors = {
     tabIconDefault: '#9CA3AF',
     tabIconSelected: primaryGreen,
   },
+  dark: {
+    text: '#ECEDEE',
+    background: '#151718',
+    card: '#2A2C2E',
+    primary: primaryGreen,
+    primaryDark: primaryGreenDark,
+    border: '#3E4249',
+    gray: '#9CA3AF',
+
+    tint: primaryGreen,
+    icon: '#9BA1A6',
+    tabIconDefault: '#9BA1A6',
+    tabIconSelected: primaryGreen,
+  },
 };
 
 export const Theme = Colors.light;

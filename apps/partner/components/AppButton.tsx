@@ -4,7 +4,7 @@ import { useColorScheme } from "react-native";
 
 export default function AppButton({ title, onPress }: any) {
   const scheme = useColorScheme();
-  const theme = Colors[scheme ?? "light"];
+  const theme = Colors[scheme === "dark" ? "dark" : "light"];
 
   return (
     <TouchableOpacity

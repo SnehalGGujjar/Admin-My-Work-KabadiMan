@@ -22,7 +22,7 @@ export default function RootLayout() {
 
       // We have a token. Let's check partner verification status.
       try {
-        const BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.29.120:8000';
+        const BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://127.0.0.1:8000';
         const res = await fetch(`${BASE_URL}/api/partners/profile/`, {
           headers: { 'Authorization': `Bearer ${token}` }
         });

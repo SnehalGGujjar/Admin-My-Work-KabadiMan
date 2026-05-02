@@ -5,7 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { authStorage } from '../services/authStorage';
 import { Theme } from '../constants/theme';
 
-const BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.29.120:8000';
+const BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://127.0.0.1:8000';
 
 export default function UploadDocs() {
   const router = useRouter();
@@ -56,7 +56,6 @@ export default function UploadDocs() {
         headers: {
           'Authorization': `Bearer ${token}`,
           'Accept': 'application/json',
-          'Content-Type': 'multipart/form-data',
         },
         body: formData,
       });

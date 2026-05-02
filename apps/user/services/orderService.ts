@@ -46,7 +46,7 @@ export interface Order {
   status: string;
   scrapTypes?: string[];
   scrap_types?: string[];
-  feedback?: boolean;
+  feedback?: { rating: number; comment?: string } | any;
   [key: string]: any;
 }
 
