@@ -71,7 +71,7 @@ export default function CurrentOrdersScreen() {
                     </View>
                 ) : (
                     <View style={styles.list}>
-                        {orders.map((order, index) => (
+                        {orders.map((order: Order, index: number) => (
                             <OrderCard
                                 key={order.order_id || order.id}
                                 order={order}

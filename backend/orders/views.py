@@ -443,7 +443,7 @@ def submit_invoice(request, order_id):
         )
         if not created:
             order_item.weight = weight
-            order_item.price_per_kg = base_price
+            order_item.price_per_kg = customer_price
             order_item.total_price = total_cust_price
             order_item.save()
 

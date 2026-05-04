@@ -41,12 +41,18 @@ export interface Order {
   id: string | number;
   order_id?: string | number;
   date: string;
+  pickup_date?: string;
   timeSlot?: string;
   time_slot?: string;
   status: string;
+  status_group?: string;
   scrapTypes?: string[];
   scrap_types?: string[];
-  feedback?: { rating: number; comment?: string } | any;
+  payment_method?: string;
+  estimated_weight?: number;
+  pickup_charge?: number;
+  images?: string[];
+  feedback?: boolean;
   [key: string]: any;
 }
 
@@ -68,6 +74,7 @@ export interface AddressData {
   latitude: number | null;
   longitude: number | null;
   is_default: boolean;
+  tag?: string;
 }
 
 export const orderService = {
@@ -76,9 +83,9 @@ export const orderService = {
     try {
       const formData = new FormData();
 
-      // ✅ REQUIRED FIELDS
-      formData.append("customer_name", orderData.customer_name);
-      formData.append("phone", orderData.phone);
+      // ✅ OPTIONAL FIELDS (derived from auth)
+      if (orderData.customer_name) formData.append("customer_name", orderData.customer_name);
+      if (orderData.phone) formData.append("phone", orderData.phone);
 
       // ✅ SCRAP ITEMS (JSONField)
       if (orderData.scrap_items) {
@@ -102,6 +109,14 @@ export const orderService = {
         formData.append("time_slot", orderData.time_slot);
       }
 
+      // ✅ PAYMENT METHOD & WEIGHT
+      if (orderData.payment_method) {
+        formData.append("payment_method", orderData.payment_method);
+      }
+      if (orderData.estimated_weight !== undefined && orderData.estimated_weight !== null) {
+        formData.append("estimated_weight", orderData.estimated_weight.toString());
+      }
+
       // ✅ ADDRESS & LOCATION
       if (orderData.latitude !== undefined && orderData.longitude !== undefined) {
         formData.append("latitude", orderData.latitude.toString());
@@ -111,8 +126,19 @@ export const orderService = {
       if (orderData.street) formData.append("street", orderData.street);
       if (orderData.landmark !== undefined) formData.append("landmark", orderData.landmark || "");
 
-      // ✅ IMAGE (React Native format)
-      if (orderData.image) {
+      // ✅ IMAGES (React Native format)
+      // Support multiple images via 'images' field
+      if (orderData.images && Array.isArray(orderData.images)) {
+        orderData.images.forEach((uri: string, idx: number) => {
+          formData.append("images", {
+            uri,
+            name: `photo_${idx}.jpg`,
+            type: "image/jpeg",
+          } as any);
+        });
+      }
+      // Also support single 'image' field
+      if (orderData.image && typeof orderData.image === 'string') {
         formData.append("image", {
           uri: orderData.image,
           name: "photo.jpg",
@@ -183,7 +209,7 @@ export const orderService = {
       const data = await apiClient('/api/locations/default-address/');
       return data;
     } catch (error) {
-      console.error("GET DEFAULT ADDRESS ERROR:", error);
+      console.log("No default address set yet");
       return null;
     }
   },
@@ -196,6 +222,7 @@ export const orderService = {
     latitude?: number | null;
     longitude?: number | null;
     city?: string;
+    tag?: string;
   }) {
     try {
       const data = await apiClient('/api/locations/save-address/', {
@@ -218,6 +245,18 @@ export const orderService = {
       return data;
     } catch (error) {
       console.error("UPDATE ADDRESS ERROR:", error);
+      throw error;
+    }
+  },
+
+  async deleteAddress(addressId: number) {
+    try {
+      const data = await apiClient(`/api/locations/addresses/${addressId}/`, {
+        method: 'DELETE',
+      });
+      return data;
+    } catch (error) {
+      console.error("DELETE ADDRESS ERROR:", error);
       throw error;
     }
   },

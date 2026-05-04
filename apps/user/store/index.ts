@@ -10,10 +10,10 @@ interface UserProfile {
     name?: string;
     phoneNumber: string;
     completionPercentage: number;
+    isProfileComplete?: boolean;
 }
 
 interface AppState {
-    hasCompletedOnboarding: boolean;
     user: UserProfile | null;
     selectedCity: SupportedCity | string | null;
     language: SupportedLanguage;
@@ -23,13 +23,11 @@ interface AppState {
     setSelectedCity: (city: string) => void;
     setActivePickup: (pickup: any) => void;
     logout: () => void;
-    completeOnboarding: () => void;
 }
 
 export const useAppStore = create<AppState>()(
     persist(
         (set) => ({
-            hasCompletedOnboarding: false,
             user: null,
             selectedCity: null,
             language: 'en',
@@ -42,7 +40,6 @@ export const useAppStore = create<AppState>()(
                 authStorage.clearTokens();
                 set({ user: null, selectedCity: null, activePickup: null });
             },
-            completeOnboarding: () => set({ hasCompletedOnboarding: true }),
         }),
         {
             name: 'kabadi-man-storage',

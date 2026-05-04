@@ -1,14 +1,17 @@
 from django.shortcuts import render
 from django.utils import timezone
 from django.db.models import Sum, Count, Avg, Q
+from django.db import transaction
 from django.contrib.auth.models import User
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 from datetime import date, timedelta, datetime
+from decimal import Decimal
 from orders.models import Order, OrderItem
 from partners.models import Partner, PartnerVehicle
+from wallet.models import PartnerWallet, WalletTransaction
 import logging
 
 logger = logging.getLogger(__name__)
@@ -72,61 +75,70 @@ def dashboard_stats(request):
     GET /api/v1/admin/dashboard-stats/
     Returns all KPI data needed by the Next.js admin dashboard.
     """
-    today = date.today()
-    today_start = timezone.make_aware(datetime.combine(today, datetime.min.time()))
-    today_end   = timezone.make_aware(datetime.combine(today, datetime.max.time()))
+    date_from_str = request.GET.get('date_from')
+    date_to_str = request.GET.get('date_to')
 
-    # Today's order counts
-    today_qs = Order.objects.filter(created_at__gte=today_start, created_at__lte=today_end)
-    new_orders_today = today_qs.count()
-    completed_today  = today_qs.filter(status='completed').count()
-    cancelled_today  = today_qs.filter(status='cancelled').count()
+    if date_from_str and date_to_str:
+        try:
+            start_date = datetime.strptime(date_from_str, '%Y-%m-%d').date()
+            end_date = datetime.strptime(date_to_str, '%Y-%m-%d').date()
+        except ValueError:
+            start_date = date.today()
+            end_date = date.today()
+    else:
+        start_date = date.today()
+        end_date = date.today()
 
-    # Scheduled = has pickup_date set and is still pending/assigned
-    scheduled_today = Order.objects.filter(
-        pickup_date=today,
-        status__in=['pending', 'assigned']
-    ).count()
+    period_start = timezone.make_aware(datetime.combine(start_date, datetime.min.time()))
+    period_end = timezone.make_aware(datetime.combine(end_date, datetime.max.time()))
 
-    # Ongoing = active statuses
+    # Period order counts
+    period_qs = Order.objects.filter(created_at__gte=period_start, created_at__lte=period_end)
+    new_orders_period = period_qs.count()
+    completed_period  = period_qs.filter(status='completed').count()
+    cancelled_period  = period_qs.filter(status='cancelled').count()
+
+    # Pending orders overall
+    pending_orders_count = Order.objects.filter(status='pending').count()
+
+    # Ongoing = active statuses overall
     ongoing_orders = Order.objects.filter(
         status__in=['assigned', 'on_the_way', 'arrived', 'collecting']
     ).count()
 
-    # Pending invoice approvals
+    # Pending invoice approvals overall
     pending_invoice_approvals = Order.objects.filter(status='invoice_submitted').count()
 
-    # Live / available partners
+    # Live / available partners overall
     live_partners = Partner.objects.filter(is_available=True).count()
 
-    # Revenue
-    today_revenue = Order.objects.filter(
+    # Revenue within period
+    period_revenue = Order.objects.filter(
         status='completed',
-        completed_at__gte=today_start,
-        completed_at__lte=today_end
+        completed_at__gte=period_start,
+        completed_at__lte=period_end
     ).aggregate(rev=Sum('customer_amount'))['rev'] or 0
 
-    total_revenue = Order.objects.filter(
-        status='completed'
-    ).aggregate(rev=Sum('customer_amount'))['rev'] or 0
-
-    # GMV = total partner_amount paid out
-    total_gmv = Order.objects.filter(
-        status='completed'
+    # GMV within period = total partner_amount paid out
+    period_gmv = Order.objects.filter(
+        status='completed',
+        completed_at__gte=period_start,
+        completed_at__lte=period_end
     ).aggregate(gmv=Sum('partner_amount'))['gmv'] or 0
 
-    # Total scrap weight collected
-    total_weight = OrderItem.objects.filter(
-        order__status='completed'
+    # Total scrap weight collected within period
+    period_weight = OrderItem.objects.filter(
+        order__status='completed',
+        order__completed_at__gte=period_start,
+        order__completed_at__lte=period_end
     ).aggregate(w=Sum('weight'))['w'] or 0
 
     total_orders = Order.objects.count()
-    completed_orders = Order.objects.filter(status='completed').count()
 
-    # Average order value
+    # Average order value within period
     avg_order_value = 0
-    if completed_orders:
-        avg_order_value = round(float(total_revenue) / completed_orders, 2)
+    if completed_period:
+        avg_order_value = round(float(period_revenue) / completed_period, 2)
 
     # Repeat customers (placed more than 1 order)
     from accounts.models import Customer
@@ -137,45 +149,83 @@ def dashboard_stats(request):
         total_customers = Customer.objects.count()
         repeat_rate = round((repeat_customers / total_customers * 100), 1) if total_customers else 0
 
-        # New leads today (customers who placed their first order today)
-        leads_today = Customer.objects.filter(
-            order__created_at__gte=today_start,
-            order__created_at__lte=today_end,
+        # New leads within period (customers who placed their first order in this period)
+        leads_period = Customer.objects.filter(
+            order__created_at__gte=period_start,
+            order__created_at__lte=period_end,
         ).distinct().count()
     except Exception:
         repeat_customers = 0
         repeat_rate = 0.0
-        leads_today = 0
+        leads_period = 0
 
     return Response({
-        "new_orders_today": new_orders_today,
-        "scheduled_orders_today": scheduled_today,
+        "new_orders_today": new_orders_period,
+        "pending_orders": pending_orders_count,
         "ongoing_orders": ongoing_orders,
-        "completed_orders": completed_today,
-        "cancelled_orders": cancelled_today,
+        "completed_orders": completed_period,
+        "cancelled_orders": cancelled_period,
         "live_partners": live_partners,
         "pending_invoice_approvals": pending_invoice_approvals,
-        "today_revenue": float(today_revenue),
-        "total_revenue": float(total_revenue),
-        "gmv": float(total_gmv),
-        "total_scrap_weight": float(total_weight),
+        "today_revenue": float(period_revenue),
+        "total_revenue": float(period_revenue),
+        "gmv": float(period_gmv),
+        "total_scrap_weight": float(period_weight),
         "total_orders": total_orders,
         "total_partners": Partner.objects.count(),
         "avg_order_value": avg_order_value,
         "repeat_orders": repeat_customers,
         "repeat_rate": repeat_rate,
-        "leads": leads_today,
+        "leads": leads_period,
+        "pending_wallet_topups": WalletTransaction.objects.filter(status='pending').count(),
     })
 
 
 # ─── REST: All Orders (Admin view) ──────────────────────────────────────────────
-@api_view(['GET'])
+@api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
 def admin_orders(request):
     """
     GET /api/v1/admin/orders/?status=pending
     Admin can view ALL orders (not filtered by user/partner).
+    POST /api/v1/admin/orders/
+    Admin can manually create an order on behalf of a customer.
     """
+    if request.method == 'POST':
+        customer_name = request.data.get('customer_name')
+        phone = request.data.get('phone')
+        pickup_address = request.data.get('pickup_address')
+        pickup_date = request.data.get('pickup_date')
+        time_slot = request.data.get('time_slot')
+
+        if not customer_name or not phone or not pickup_address:
+            return Response({"error": "Customer name, phone, and address are required"}, status=400)
+
+        order = Order.objects.create(
+            customer_name=customer_name,
+            phone=phone,
+            description="Created by Admin",
+            scrap_types=["Mixed Household"],
+            pickup_date=pickup_date if pickup_date else None,
+            time_slot=time_slot,
+            status='pending'
+        )
+        # Note: We aren't creating a CustomerAddress object here for simplicity, 
+        # but we can store it in a dummy way or use latitude/longitude.
+        # However, the frontend currently expects `order.pickup_address` from `address_text`.
+        # I'll just store it in description for now, wait, there's no native field for address string on Order.
+        # Let's save it to description as "Admin Created. Address: X" or create a dummy CustomerAddress.
+        from locations.models import CustomerAddress
+        from accounts.models import Customer
+        # Create a dummy customer if it doesn't exist just to link it
+        customer, _ = Customer.objects.get_or_create(phone=phone, defaults={"name": customer_name})
+        address = CustomerAddress.objects.create(customer=customer, address=pickup_address)
+        order.customer = customer
+        order.address = address
+        order.save()
+
+        return Response({"message": "Order created successfully", "order_id": order.order_id}, status=201)
+
     status_filter = request.GET.get('status', None)
     limit = int(request.GET.get('limit', 200))
 
@@ -199,11 +249,11 @@ def admin_orders(request):
             "id": order.order_id,
             "order_id": order.order_id,
             # Primary fields
-            "customer_name": order.customer_name,
-            "phone": order.phone,
+            "customer_name": order.customer_name or (order.customer.name if order.customer else ""),
+            "phone": order.phone or (order.customer.phone if order.customer else ""),
             # Aliases for frontend compatibility
-            "user_name": order.customer_name,
-            "user_phone": order.phone,
+            "user_name": order.customer_name or (order.customer.name if order.customer else ""),
+            "user_phone": order.phone or (order.customer.phone if order.customer else ""),
             "status": order.status,
             "pickup_date": str(order.pickup_date) if order.pickup_date else None,
             "time_slot": order.time_slot,
@@ -271,12 +321,41 @@ def admin_approve_invoice(request, order_id):
     if order.status != 'invoice_submitted':
         return Response({"error": f"Cannot approve. Current status: {order.status}"}, status=400)
 
-    order.admin_approved = True
-    order.status = 'completed'
-    order.completed_at = timezone.now()
-    order.save()
+    with transaction.atomic():
+        # Get partner wallet
+        wallet, created = PartnerWallet.objects.get_or_create(partner=order.assigned_partner)
+        commission = Decimal(order.commission or 0)
 
-    return Response({"message": "Invoice approved and order completed.", "order_id": order_id})
+        if wallet.balance < commission:
+            return Response({
+                "error": f"Insufficient partner wallet balance. Required: {commission}, Available: {wallet.balance}"
+            }, status=400)
+
+        # Deduct commission
+        wallet.balance -= commission
+        wallet.save()
+
+        # Record transaction
+        WalletTransaction.objects.create(
+            wallet=wallet,
+            amount=commission,
+            transaction_type='debit',
+            payment_method='commission',
+            description=f"Commission for order #{order.order_id}",
+            status='approved',
+            order=order
+        )
+
+        order.admin_approved = True
+        order.status = 'completed'
+        order.completed_at = timezone.now()
+        order.save()
+
+    return Response({
+        "message": "Invoice approved, commission deducted, and order completed.",
+        "order_id": order_id,
+        "wallet_balance": float(wallet.balance)
+    })
 
 
 # ─── REST: Reassign / Reset Order (Admin) ───────────────────────────────────────
@@ -532,3 +611,57 @@ def admin_notifications(request):
         return Response(data)
     except Exception as e:
         return Response({"error": str(e), "message": "Notifications module not available"}, status=200)
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def admin_wallet_topups(request):
+    """GET /api/v1/admin/wallet/topups/"""
+    status_filter = request.GET.get('status', None)
+    qs = WalletTransaction.objects.select_related('wallet__partner').order_by('-created_at')
+    
+    if status_filter:
+        qs = qs.filter(status=status_filter)
+        
+    data = []
+    for t in qs:
+        data.append({
+            "id": t.id,
+            "partner_name": t.wallet.partner.name,
+            "partner_id": f"KM{str(t.wallet.partner.id).zfill(5)}",
+            "amount": float(t.amount),
+            "date": t.created_at.strftime('%Y-%m-%d %I:%M %p'),
+            "payment_mode": t.payment_method or "UPI",
+            "screenshot": request.build_absolute_uri(t.screenshot.url) if t.screenshot else None,
+            "status": t.status,
+            "verified": t.status == 'approved'
+        })
+    return Response(data)
+
+@api_view(['PATCH'])
+@permission_classes([IsAuthenticated])
+def admin_update_wallet_topup_status(request, topup_id):
+    """PATCH /api/v1/admin/wallet/topups/<topup_id>/"""
+    status = request.data.get('status')
+    if status not in ['approved', 'rejected', 'accepted', 'declined']:
+        return Response({"error": "Invalid status"}, status=400)
+    
+    # Map frontend status to backend status
+    backend_status = 'approved' if status in ['accepted', 'approved'] else 'rejected'
+    
+    try:
+        transaction = WalletTransaction.objects.get(id=topup_id)
+        if transaction.status != 'pending':
+            return Response({"error": "Transaction already finalized"}, status=400)
+        
+        transaction.status = backend_status
+        transaction.save()
+        
+        # If approved, update wallet balance
+        if backend_status == 'approved':
+            wallet = transaction.wallet
+            wallet.balance += transaction.amount
+            wallet.save()
+            
+        return Response({"message": f"Top-up {backend_status}", "status": backend_status})
+    except WalletTransaction.DoesNotExist:
+        return Response({"error": "Transaction not found"}, status=404)

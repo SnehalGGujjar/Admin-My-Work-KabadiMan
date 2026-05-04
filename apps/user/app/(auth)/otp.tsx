@@ -74,11 +74,16 @@ export default function OTPScreen() {
             if (res.ok && data.access_token) {
                 console.log("Verification successful. Saving tokens...");
                 await authStorage.setTokens(data.access_token, data.refresh_token);
-                setUser({ ...user, phoneNumber: user?.phoneNumber || '', name: user?.name || '', completionPercentage: 30 });
+                setUser({
+                    phoneNumber: user?.phoneNumber || '',
+                    name: user?.name || '',
+                    completionPercentage: data.is_profile_complete ? 100 : 30,
+                    isProfileComplete: data.is_profile_complete || false,
+                });
 
-                // Navigate to name entry screen
-                console.log("Navigating to name entry screen.");
-                router.replace('/(auth)/name-entry');
+                // Navigate directly to Home screen (no onboarding)
+                console.log("Navigating to Home screen.");
+                router.replace('/(tabs)/home');
             } else {
                 console.warn("Verification failed:", data.error || 'Invalid OTP');
                 setError(data.error || 'Invalid OTP. Try 1234');

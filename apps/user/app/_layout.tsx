@@ -1,11 +1,11 @@
-import { Slot, useRouter } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import '../i18n/translations'; // Initialize i18n
 import { useAppStore } from '../store';
 import { authStorage } from '../services/authStorage';
-import { Platform, View, ActivityIndicator } from 'react-native';
+import { View, ActivityIndicator } from 'react-native';
 
 export default function RootLayout() {
     const { language, user, logout } = useAppStore();
@@ -25,9 +25,14 @@ export default function RootLayout() {
                 if (user) {
                     logout();
                 }
-                // Short timeout to allow router to mount in certain platform cases
+                // Short timeout to allow router to mount
                 setTimeout(() => {
                     router.replace('/(auth)');
+                }, 100);
+            } else {
+                // Token exists → go directly to home
+                setTimeout(() => {
+                    router.replace('/(tabs)/home');
                 }, 100);
             }
             setIsChecking(false);
@@ -36,8 +41,8 @@ export default function RootLayout() {
 
     if (isChecking) {
         return (
-            <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-                <ActivityIndicator size="large" color="#000" />
+            <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFFFFF' }}>
+                <ActivityIndicator size="large" color="#25671E" />
             </View>
         );
     }
@@ -45,7 +50,28 @@ export default function RootLayout() {
     return (
         <>
             <StatusBar style="dark" />
-            <Slot />
+            <Stack screenOptions={{ headerShown: false }}>
+                <Stack.Screen name="(auth)" />
+                <Stack.Screen name="(tabs)" />
+                <Stack.Screen name="pickup/create" options={{ animation: 'slide_from_right' }} />
+                <Stack.Screen name="pickup/confirmation" options={{ animation: 'slide_from_right' }} />
+                <Stack.Screen name="pickup/waiting" options={{ animation: 'slide_from_right' }} />
+                <Stack.Screen name="pickup/success" options={{ animation: 'slide_from_right', gestureEnabled: false }} />
+                <Stack.Screen name="my-orders" options={{ animation: 'slide_from_right' }} />
+                <Stack.Screen name="profile/edit" options={{ animation: 'slide_from_right' }} />
+                <Stack.Screen name="profile/payment" options={{ animation: 'slide_from_right' }} />
+                <Stack.Screen name="profile/addresses" options={{ animation: 'slide_from_right' }} />
+                <Stack.Screen name="profile/pickup-requests" options={{ animation: 'slide_from_right' }} />
+                <Stack.Screen name="profile/refer-earn" options={{ animation: 'slide_from_right' }} />
+                <Stack.Screen name="profile/ratings" options={{ animation: 'slide_from_right' }} />
+                <Stack.Screen name="profile/bulk-scrap" options={{ animation: 'slide_from_right' }} />
+                <Stack.Screen name="profile/scrap-vehicle" options={{ animation: 'slide_from_right' }} />
+                <Stack.Screen name="profile/feedback" options={{ animation: 'slide_from_right' }} />
+                <Stack.Screen name="profile/support" options={{ animation: 'slide_from_right' }} />
+                <Stack.Screen name="profile/privacy" options={{ animation: 'slide_from_right' }} />
+                <Stack.Screen name="profile/terms" options={{ animation: 'slide_from_right' }} />
+                <Stack.Screen name="profile/total-earned" options={{ animation: 'slide_from_right' }} />
+            </Stack>
         </>
     );
 }

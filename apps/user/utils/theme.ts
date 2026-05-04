@@ -10,7 +10,7 @@ export const theme = {
         accentLight: '#D0EDCA',
 
         // Surfaces
-        background: '#FFFFFF',
+        background: '#F8F9FA',
         surface: '#FFFFFF',
         surfaceElevated: '#FFFFFF',
         card: '#F6F6F6',
@@ -40,6 +40,10 @@ export const theme = {
         black: '#000000',
         transparent: 'transparent',
 
+        // Tab bar
+        tabBarBg: 'rgba(255, 255, 255, 0.95)',
+        tabBarInactive: '#9E9E9E',
+
         // Scrap category accent colors
         scrapPlastic: '#2196F3',
         scrapMetal: '#FF6D00',
@@ -58,7 +62,8 @@ export const theme = {
         danger: ['#F44336', '#EF5350'] as [string, string],
         warm: ['#FF9800', '#FFB74D'] as [string, string],
         dark: ['#1B1B1B', '#2D2D2D'] as [string, string],
-        glass: ['rgba(255,255,255,0.95)', 'rgba(255,255,255,0.85)'] as [string, string],
+        glass: ['rgba(255,255,255,0.98)', 'rgba(255,255,255,0.92)'] as [string, string],
+        tabActive: ['#25671E', '#3FAE2A'] as [string, string],
     },
 
     typography: {
@@ -93,26 +98,28 @@ export const theme = {
 
     shadows: {
         sm: Platform.select({
-            ios: {},
-            android: { elevation: 0 },
-            web: {},
-            default: { elevation: 0 },
+            ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 4 },
+            android: { elevation: 2 },
+            web: { boxShadow: '0 1px 4px rgba(0,0,0,0.06)' },
+            default: { elevation: 2 },
         }),
         md: Platform.select({
-            ios: {},
-            android: { elevation: 0 },
-            web: {},
-            default: { elevation: 0 },
+            ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.1, shadowRadius: 8 },
+            android: { elevation: 4 },
+            web: { boxShadow: '0 3px 8px rgba(0,0,0,0.1)' },
+            default: { elevation: 4 },
         }),
         lg: Platform.select({
-            ios: {},
-            android: { elevation: 0 },
-            web: {},
-            default: { elevation: 0 },
+            ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.15, shadowRadius: 16 },
+            android: { elevation: 8 },
+            web: { boxShadow: '0 6px 16px rgba(0,0,0,0.15)' },
+            default: { elevation: 8 },
         }),
         glow: Platform.select({
-            web: {},
-            default: { elevation: 0 },
+            ios: { shadowColor: '#25671E', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 12 },
+            android: { elevation: 6 },
+            web: { boxShadow: '0 4px 12px rgba(37,103,30,0.3)' },
+            default: { elevation: 6 },
         }),
     },
 
@@ -120,12 +127,15 @@ export const theme = {
         fast: 150, normal: 300, slow: 500,
         spring: { damping: 15, stiffness: 150, mass: 0.5 },
         springBouncy: { damping: 10, stiffness: 200, mass: 0.4 },
+        pressScale: 0.96,
     },
 
     layout: {
         screenPadding: 20,
         cardPadding: 16,
         sectionGap: 24,
+        tabBarHeight: 70,
+        tabBarMargin: 16,
     },
 } as const;
 

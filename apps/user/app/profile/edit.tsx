@@ -66,13 +66,29 @@ export default function EditProfileScreen() {
 
             await AsyncStorage.setItem('user_profile', JSON.stringify(profileData));
 
+            // Sync to backend
+            try {
+                const { apiClient } = require('../../services/apiClient');
+                await apiClient('/api/auth/profile/update/', {
+                    method: 'PATCH',
+                    body: JSON.stringify({
+                        name: `${firstName} ${lastName}`.trim(),
+                    }),
+                    headers: { 'Content-Type': 'application/json' },
+                });
+            } catch (apiErr) {
+                console.warn('Backend profile sync failed (offline?):', apiErr);
+            }
+
             const completionPercentage = calculateCompletion(firstName, lastName, gender, dob);
+            const fullName = `${firstName} ${lastName}`.trim();
 
             // Update central store
             setUser({
                 ...user,
-                name: `${firstName} ${lastName}`.trim(),
-                completionPercentage
+                name: fullName,
+                completionPercentage,
+                isProfileComplete: fullName.length > 0,
             } as any);
 
             router.back();

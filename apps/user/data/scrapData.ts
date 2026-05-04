@@ -15,6 +15,7 @@ export interface ScrapData {
     title: string;
     subtitle: string;
     totalGenerated: string;
+    totalGeneratedUnit: string;
     recycleRate: string;
     types: ScrapType[];
     recyclableInto: string[];
@@ -23,15 +24,49 @@ export interface ScrapData {
 }
 
 export const scrapData: Record<string, ScrapData> = {
+    paper: {
+        title: 'Paper Scrap',
+        subtitle: 'Newspapers, cardboard, and office paper',
+        totalGenerated: '12 million',
+        totalGeneratedUnit: 'tons/year',
+        recycleRate: '27%',
+        types: [
+            { id: '1', name: 'Books', price: '₹8', unit: 'kg' },
+            { id: '2', name: 'Magazine', price: '₹2', unit: 'kg' },
+            { id: '3', name: 'Newspaper', price: '₹9', unit: 'kg' },
+            { id: '4', name: 'Cart Boxes', price: '₹7', unit: 'kg' },
+            { id: '5', name: 'Office Paper', price: '₹8', unit: 'kg' },
+        ],
+        recyclableInto: [
+            'Tissue Paper',
+            'Egg Cartons',
+            'Cardboard',
+            'New paper products',
+            'New Add-on products',
+        ],
+        processSteps: [
+            { id: 's1', title: 'Collection', description: 'Paper recycling starts with separating clean paper from other waste for collection and processing.' },
+            { id: 's2', title: 'Transportation and Sorting', description: 'Collected paper is transported to an MRF for measurement, sorting, and categorization based on paper type.' },
+            { id: 's3', title: 'Shredding & Pulping', description: 'Shredded paper is mixed with water and chemicals in a paper mill to create pulp, which is then further processed.' },
+            { id: 's4', title: 'De-inking', description: 'De-inking removes dyes and inks from pulp using centrifugation or flotation, preparing it for paper production.' },
+            { id: 's5', title: 'Finishing', description: 'Bleaching whitens cleaned-up pulp, then rolls and dried into continuous sheets of paper, ready for product manufacturing.' },
+        ],
+        harmfulEffects: [
+            'Deforestation for paper production',
+            'Paper in landfills generates methane',
+            'Bleaching chemicals harm waterways',
+        ],
+    },
     plastic: {
         title: 'Plastic Scrap',
         subtitle: 'Bottles, containers, and packaging materials',
-        totalGenerated: '3.4 million tons',
+        totalGenerated: '3.4 million',
+        totalGeneratedUnit: 'tons/year',
         recycleRate: '60%',
         types: [
-            { id: '1', name: 'PET Bottles', price: '₹12', unit: 'kg' },
-            { id: '2', name: 'Hard Plastic', price: '₹10', unit: 'kg' },
-            { id: '3', name: 'Plastic Bags', price: '₹5', unit: 'kg' },
+            { id: '1', name: 'Mix Plastic', price: '₹6', unit: 'kg' },
+            { id: '2', name: 'Hard Plastic', price: '₹2', unit: 'kg' },
+            { id: '3', name: 'PET Bottles', price: '₹12', unit: 'kg' },
             { id: '4', name: 'PVC Pipes', price: '₹8', unit: 'kg' },
         ],
         recyclableInto: [
@@ -41,11 +76,11 @@ export const scrapData: Record<string, ScrapData> = {
             'Construction Materials',
         ],
         processSteps: [
-            { id: 's1', title: 'Collection & Sorting', description: 'Separated by plastic type' },
-            { id: 's2', title: 'Shredding', description: 'Broken down into small flakes' },
-            { id: 's3', title: 'Washing', description: 'Cleaning to remove impurities' },
-            { id: 's4', title: 'Melting & Pelleting', description: 'Melted and formed into pellets' },
-            { id: 's5', title: 'Manufacturing', description: 'Used to create new products' },
+            { id: 's1', title: 'Collection & Sorting', description: 'Plastic is collected and separated by type using resin identification codes.' },
+            { id: 's2', title: 'Shredding', description: 'Sorted plastic is broken down into small flakes for easier processing.' },
+            { id: 's3', title: 'Washing', description: 'Flakes are thoroughly cleaned to remove contaminants, labels, and adhesives.' },
+            { id: 's4', title: 'Melting & Pelleting', description: 'Clean flakes are melted and extruded into uniform pellets for manufacturing.' },
+            { id: 's5', title: 'Manufacturing', description: 'Pellets are used as raw material to create new plastic products.' },
         ],
         harmfulEffects: [
             'Takes hundreds of years to decompose',
@@ -56,13 +91,17 @@ export const scrapData: Record<string, ScrapData> = {
     metal: {
         title: 'Metal Scrap',
         subtitle: 'Iron, aluminum, copper, and brass products',
-        totalGenerated: '11.5 million tons',
+        totalGenerated: '11.5 million',
+        totalGeneratedUnit: 'tons/year',
         recycleRate: '75%',
         types: [
             { id: '1', name: 'Iron', price: '₹22', unit: 'kg' },
-            { id: '2', name: 'Aluminum', price: '₹110', unit: 'kg' },
-            { id: '3', name: 'Copper', price: '₹550', unit: 'kg' },
-            { id: '4', name: 'Brass', price: '₹350', unit: 'kg' },
+            { id: '2', name: 'Steel', price: '₹35', unit: 'kg' },
+            { id: '3', name: 'Tin', price: '₹13', unit: 'kg' },
+            { id: '4', name: 'Copper Wire', price: '₹250', unit: 'kg' },
+            { id: '5', name: 'Copper', price: '₹550', unit: 'kg' },
+            { id: '6', name: 'Brass', price: '₹320', unit: 'kg' },
+            { id: '7', name: 'Aluminium', price: '₹110', unit: 'kg' },
         ],
         recyclableInto: [
             'Automobile Parts',
@@ -71,11 +110,11 @@ export const scrapData: Record<string, ScrapData> = {
             'Electrical Wires',
         ],
         processSteps: [
-            { id: 's1', title: 'Collection', description: 'Gathered from various sources' },
-            { id: 's2', title: 'Sorting', description: 'Separating ferrous from non-ferrous' },
-            { id: 's3', title: 'Processing & Shredding', description: 'Compacting & shredding for melting' },
-            { id: 's4', title: 'Melting', description: 'Melted in large furnaces' },
-            { id: 's5', title: 'Purification & Solidification', description: 'Purified and cast into ingots' },
+            { id: 's1', title: 'Collection', description: 'Metal scrap is gathered from various industrial and household sources.' },
+            { id: 's2', title: 'Sorting', description: 'Ferrous and non-ferrous metals are separated using magnets and sensors.' },
+            { id: 's3', title: 'Processing & Shredding', description: 'Sorted metals are compacted and shredded into smaller pieces.' },
+            { id: 's4', title: 'Melting', description: 'Shredded metal is melted in large industrial furnaces at high temperatures.' },
+            { id: 's5', title: 'Purification & Solidification', description: 'Molten metal is purified and cast into ingots for new manufacturing.' },
         ],
         harmfulEffects: [
             'Mining depletes natural resources',
@@ -83,46 +122,21 @@ export const scrapData: Record<string, ScrapData> = {
             'Rusty metals pose health hazards',
         ],
     },
-    paper: {
-        title: 'Paper Scrap',
-        subtitle: 'Newspapers, cardboard, and office paper',
-        totalGenerated: '20 million tons',
-        recycleRate: '30%',
-        types: [
-            { id: '1', name: 'Newspaper', price: '₹14', unit: 'kg' },
-            { id: '2', name: 'Cardboard', price: '₹16', unit: 'kg' },
-            { id: '3', name: 'Office Paper', price: '₹15', unit: 'kg' },
-            { id: '4', name: 'Mixed Paper', price: '₹10', unit: 'kg' },
-        ],
-        recyclableInto: [
-            'Cardboard Boxes',
-            'Paper Towels',
-            'Toilet Paper',
-            'New Printing Paper',
-        ],
-        processSteps: [
-            { id: 's1', title: 'Collection', description: 'Gathered from bins and centers' },
-            { id: 's2', title: 'Pulping', description: 'Mixed with water to break down fibers' },
-            { id: 's3', title: 'Screening & Cleaning', description: 'Removing inks, glues, and staples' },
-            { id: 's4', title: 'Refining', description: 'Beating to make fibers swell' },
-            { id: 's5', title: 'Papermaking', description: 'Dried and rolled into new paper' },
-        ],
-        harmfulEffects: [
-            'Deforestation for paper production',
-            'Paper in landfills generates methane',
-            'Bleaching chemicals harm waterways',
-        ],
-    },
     'e-waste': {
         title: 'E-Waste',
         subtitle: 'Old electronics, appliances, and batteries',
-        totalGenerated: '3.2 million tons',
+        totalGenerated: '3.2 million',
+        totalGeneratedUnit: 'tons/year',
         recycleRate: '15%',
         types: [
-            { id: '1', name: 'Mobile Phones', price: '₹150', unit: 'piece' },
-            { id: '2', name: 'Laptops', price: '₹300', unit: 'piece' },
-            { id: '3', name: 'TVs & Monitors', price: '₹200', unit: 'piece' },
-            { id: '4', name: 'Batteries', price: '₹60', unit: 'kg' },
+            { id: '1', name: 'E-waste', price: '₹20', unit: 'kg' },
+            { id: '2', name: 'Geyser', price: '₹25', unit: 'kg' },
+            { id: '3', name: 'Inverter Battery', price: '₹30–70', unit: 'kg' },
+            { id: '4', name: 'Printer', price: '₹13', unit: 'kg' },
+            { id: '5', name: 'Washing Machine', price: '₹300', unit: 'piece' },
+            { id: '6', name: 'Laptop', price: '₹100–200', unit: 'piece' },
+            { id: '7', name: 'TV (CRT)', price: '₹50', unit: 'piece' },
+            { id: '8', name: 'Refrigerator', price: '₹300–450', unit: 'piece' },
         ],
         recyclableInto: [
             'Precious Metals (Gold, Silver)',
@@ -131,42 +145,16 @@ export const scrapData: Record<string, ScrapData> = {
             'Glass Products',
         ],
         processSteps: [
-            { id: 's1', title: 'Collection', description: 'Specialized e-waste collection' },
-            { id: 's2', title: 'Dismantling', description: 'Manual separation of components' },
-            { id: 's3', title: 'Shredding', description: 'Breaking parts into smaller pieces' },
-            { id: 's4', title: 'Separation', description: 'Magnets and water used to separate materials' },
-            { id: 's5', title: 'Recovery', description: 'Extracting precious metals' },
+            { id: 's1', title: 'Collection', description: 'Specialized e-waste collection from households and businesses.' },
+            { id: 's2', title: 'Dismantling', description: 'Manual separation of hazardous and reusable components.' },
+            { id: 's3', title: 'Shredding', description: 'Components are mechanically broken into smaller pieces for sorting.' },
+            { id: 's4', title: 'Separation', description: 'Magnets, eddy currents, and water used to separate different materials.' },
+            { id: 's5', title: 'Recovery', description: 'Precious metals and reusable materials are extracted and refined.' },
         ],
         harmfulEffects: [
             'Leaches lead, mercury, and cadmium into soil',
             'Toxic fumes when burned in open air',
             'Severe health risks for informal recyclers',
-        ],
-    },
-    other: {
-        title: 'Other Scrap',
-        subtitle: 'Glass, textiles, rubber, and mixed materials',
-        totalGenerated: 'Unknown tons',
-        recycleRate: 'Varies',
-        types: [
-            { id: '1', name: 'Glass Bottles', price: '₹2', unit: 'kg' },
-            { id: '2', name: 'Old Clothes', price: '₹5', unit: 'kg' },
-            { id: '3', name: 'Rubber Tires', price: '₹10', unit: 'piece' },
-        ],
-        recyclableInto: [
-            'New Glass Containers',
-            'Insulation Material',
-            'Playground Surfaces',
-        ],
-        processSteps: [
-            { id: 's1', title: 'Collection', description: 'Gathered separately depending on type' },
-            { id: 's2', title: 'Sorting', description: 'Categorized by material' },
-            { id: 's3', title: 'Processing', description: 'Specific process based on material' },
-        ],
-        harmfulEffects: [
-            'Takes up landfill space',
-            'Rubber tires can cause fires',
-            'Glass never decomposes',
         ],
     },
 };

@@ -18,8 +18,8 @@ function checkDir(dir) {
     return missingFiles;
 }
 
-const userMissing = checkDir('d:/kabadiman/apps/user/app');
-const partnerMissing = checkDir('d:/kabadiman/apps/partner/app');
+const userMissing = checkDir('./apps/user/app');
+const partnerMissing = checkDir('./apps/partner/app');
 
 console.log("USER MISSING:");
 console.log(userMissing);

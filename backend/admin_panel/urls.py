@@ -16,6 +16,8 @@ from .views import (
     admin_update_pricing,
     admin_customers,
     admin_notifications,
+    admin_wallet_topups,
+    admin_update_wallet_topup_status,
 )
 
 urlpatterns = [
@@ -50,4 +52,8 @@ urlpatterns = [
 
     # ── Notifications ────────────────────────────────────────────────────────
     path('notifications/', admin_notifications, name='admin-notifications'),
+
+    # ── Wallet ───────────────────────────────────────────────────────────────
+    path('wallet/topups/', admin_wallet_topups, name='admin-wallet-topups'),
+    path('wallet/topups/<int:topup_id>/', admin_update_wallet_topup_status, name='admin-update-wallet-topup-status'),
 ]
